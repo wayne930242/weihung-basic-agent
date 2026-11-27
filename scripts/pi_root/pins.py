@@ -74,7 +74,7 @@ PACKAGES = [
     "npm:pi-evals@0.13.0",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.1.1",
-    "npm:@narumitw/pi-goal@0.55.5",
+    "npm:@narumitw/pi-goal@0.55.7",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.48.0",
     CLAUDE_RULES_PACKAGE,
@@ -88,7 +88,7 @@ HERDR_PLUGINS = (
     ("wayne930242.straw-boss-reaper", "wayne930242/pi-straw-boss/herdr-reaper", "v0.88.0", "reaper_plugin_preinstalled"),
 )
 # The Playwriter CLI drives the user's own Chrome through its extension; playwriter-relay.ts starts its relay.
-PLAYWRITER = "playwriter@0.12.0"
+PLAYWRITER = "playwriter@0.13.0"
 # The agent-desktop CLI controls desktop apps through the accessibility tree (AX, UIA, AT-SPI). Ref actions are headless
 # by default: no pointer move, no focus change. skills/agent-desktop points agents at the guides the binary carries.
 AGENT_DESKTOP = "agent-desktop@1.3.1"
