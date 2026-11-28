@@ -57,7 +57,7 @@ PACKAGES = [
     "npm:pi-jev-compaction@1.0.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.1.2",
-    "npm:cc-safety-net@2.8.3",
+    "npm:cc-safety-net@2.9.0",
     "npm:pi-codex-image-gen@0.3.2",
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
@@ -74,7 +74,7 @@ PACKAGES = [
     "npm:pi-evals@0.13.0",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.1.1",
-    "npm:@narumitw/pi-goal@0.55.7",
+    "npm:@narumitw/pi-goal@0.55.11",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.48.0",
     CLAUDE_RULES_PACKAGE,
