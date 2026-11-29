@@ -30,7 +30,7 @@ Read the matching `~/.pi/agent/rules/` file before its work: `deployment.md` (de
 
 Use pi-straw-boss `subagent`: `scout` investigates, `planner` designs/plans, `worker` implements, `reviewer` reviews, `visual-tester` checks UI. Use `adversarial-reviewer` only when the user names it. Models come from `~/.pi/agent/herdr-agents/config.json`. Omit `model` unless the user names one, or use `task:complex-coding` for a worker on hard implementation (cross-module design, concurrency, security, migrations, prior failed fix), `task:docs` for documentation or prose/tone polish. Set `model: "claude-bridge/claude-fable-5-2"` only for forward-looking, genuinely hard work with no known solution; no Fable elsewhere. Omit `thinking` unless the user names it; the child derives it from `solutionSpace`.
 
-After the anchor passes, use one fresh-context reviewer for shared contracts, authorization or permission data, migrations, security, or when requested; otherwise self-review the diff. Only P0/P1 block merge and need re-check; record P2 and lower in the report or ticket.
+After the anchor passes, use one fresh-context reviewer when anchorloop's Review rule calls for one or the user requests one; otherwise self-review the diff. Only P0/P1 block merge and need re-check; record P2 and lower in the report or ticket.
 
 Do bounded work on your own chain; coordinators dispatch independent tasks in parallel. Brief every child with objective, cwd, ownership, Reality anchor, role and `solutionSpace`. Give each parallel writer a separate `git worktree add ~/.herdr/worktrees/<repo>/<branch>` checkout as `cwd`.
 
