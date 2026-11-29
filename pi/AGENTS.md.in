@@ -36,7 +36,7 @@ Do bounded work on your own chain; coordinators dispatch independent tasks in pa
 
 ## Code discovery
 
-Type-check after edits with the project's checker or build. Use `ast-grep` for structure, text search for prose, configs, scripts and exact literals. In a large project, search code through the `codebase-memory-mcp` server via `mcp` before grepping: index once, use graph search and call paths for symbols, callers and routes.
+After your last edit, type-check once, only the package you changed (an incremental or project-scoped check); whole-repository type-checks and builds belong to the join checkpoint. Use `ast-grep` for structure, text search for prose, configs, scripts and exact literals. In a large project, search code through the `codebase-memory-mcp` server via `mcp` before grepping: index once, use graph search and call paths for symbols, callers and routes.
 
 ## Memory
 
@@ -44,6 +44,6 @@ Save cross-project facts to `global`; only conventions the repo ships to `projec
 
 ## Verification and delivery
 
-Test minimally, even if another skill asks for more. Before any gate, collect existing green runs for this tree or ancestors (command, filter, SHA, result). Cover only `git diff <last green sha>..HEAD`; reuse runs with unchanged inputs. Run whole suites only if required by a gate, once per tree. Record each run where the next round reads it: MR, todo or report.
+Test minimally, even if another skill asks for more. Before any gate, collect existing green runs for this tree or ancestors (command, filter, SHA, result). Cover only `git diff <last green sha>..HEAD`; reuse runs with unchanged inputs. Run whole suites only if required by a gate, once per tree; a delegated worker runs only its own todo's anchor, and a check its brief names as the parent's (a full suite, a whole-project build) is not its own. Record each run where the next round reads it: MR, todo or report.
 
 Deliver complete code without TODOs, stubs or mocks. Commit messages contain no AI tool attribution. Before the user must understand or confirm a plan, report, comparison or decision, open it with `show_doc` (Markdown page per `presenting.md`, or the document they edit). Describe changes rather than opening diffs.
