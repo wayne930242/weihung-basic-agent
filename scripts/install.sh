@@ -26,6 +26,7 @@ Usage: bash scripts/install.sh [--home PATH] [--force] [--skip-external] [--over
                                [--models-file PATH | --no-models-file]
 
 Installs this repository's pi setup:
+  - ~/.pi/agent/flows/*.yaml   links to pi/flows/ from this checkout and its overlay
   - ~/.agents/skills/*/        links to skills/ (and the overlay's skills/)
   - ~/.pi/agent/rules          link to rules/
   - removes the retired ~/.pi/agent/agents link to agents/ (pi-straw-boss ships the roles)
@@ -283,6 +284,27 @@ for skills_root in "${skill_roots[@]}"; do
     root_skills+=("$skill_name")
     skill_sources+=("$skill_dir")
   done < <(find "$skills_root" -maxdepth 1 -mindepth 1 \( -type d -o -type l \) | sort)
+done
+
+flow_roots=("$REPO_ROOT/pi/flows")
+if [[ -n "$OVERLAY_ROOT" ]]; then flow_roots+=("$OVERLAY_ROOT/pi/flows"); fi
+flow_names=()
+flow_sources=()
+for flow_root in "${flow_roots[@]}"; do
+  for source in "$flow_root"/*.yaml; do
+    [[ -f "$source" ]] || continue
+    name="${source##*/}"
+    if is_in_list "$name" ${flow_names[@]+"${flow_names[@]}"}; then
+      fail "duplicate flow: $REPO_ROOT/pi/flows/$name and $source"
+    fi
+    flow_names+=("$name")
+    flow_sources+=("$source")
+  done
+done
+flow_dest="$TARGET_HOME/.pi/agent/flows"
+prune_managed_entries "$flow_dest" ${flow_names[@]+"${flow_names[@]}"}
+for source in ${flow_sources[@]+"${flow_sources[@]}"}; do
+  install_link "$source" "$flow_dest/${source##*/}"
 done
 
 prune_managed_entries "$TARGET_HOME/.agents/skills" "${root_skills[@]}"

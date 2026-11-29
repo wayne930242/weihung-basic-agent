@@ -141,6 +141,8 @@ if [[ -n "$OVERLAY_ROOT" && -d "$OVERLAY_ROOT/skills" ]]; then
   done < <(find "$OVERLAY_ROOT/skills" -maxdepth 1 -mindepth 1 -type d | sort)
 fi
 prune_managed_links "$TARGET_HOME/.agents/skills"
+prune_managed_links "$TARGET_HOME/.pi/agent/flows"
+rmdir "$TARGET_HOME/.pi/agent/flows" 2>/dev/null || true
 if [[ -L "$TARGET_HOME/.pi/agent/rules" && "$(readlink "$TARGET_HOME/.pi/agent/rules")" == "$REPO_ROOT/rules" ]]; then
   restore_or_remove "$TARGET_HOME/.pi/agent/rules"
 fi

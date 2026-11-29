@@ -23,6 +23,38 @@ def make_overlay(base: Path, skills: tuple[str, ...] = ("extra-skill",)) -> Path
 
 
 class OverlayTests(unittest.TestCase):
+    def test_flow_links_from_both_checkouts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            home = base / "home"
+            basic = shutil.copytree(ROOT, base / "basic", symlinks=True,
+                                    ignore=shutil.ignore_patterns(".git", "node_modules", "__pycache__"))
+            overlay = make_overlay(base)
+            shared = basic / "pi/flows/shared.yaml"
+            extra = overlay / "pi/flows/extra.yaml"
+            for source in (shared, extra):
+                source.parent.mkdir(exist_ok=True)
+                source.write_text("steps: []\n")
+            links = home / ".pi/agent/flows"
+            # Absolute script paths select the disposable checkout in run_script.
+            install = str(basic / "scripts/install.sh")
+            env = {"WEIHUNG_OVERLAY": ""}
+            duplicate = extra.with_name(shared.name)
+            duplicate.touch()
+            result = run_script(install, home, "--skip-external", "--overlay", str(overlay), env=env, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(str(duplicate), result.stderr)
+            self.assertIn(str(shared), result.stderr)
+            duplicate.unlink()
+            run_script(install, home, "--skip-external", "--overlay", str(overlay), env=env)
+            for source in (shared, extra):
+                self.assertEqual((links / source.name).readlink(), source)
+            run_script(install, home, "--skip-external", "--no-overlay", env=env)
+            self.assertFalse((links / extra.name).is_symlink())
+            self.assertEqual((links / shared.name).readlink(), shared)
+            run_script(str(basic / "scripts/uninstall.sh"), home, "--skip-external", env=env)
+            self.assertFalse((links / shared.name).is_symlink())
+
     def test_overlay_skills_and_instructions_install_and_uninstall(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
