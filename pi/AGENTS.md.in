@@ -40,7 +40,7 @@ After your last edit, type-check once, only the package you changed (an incremen
 
 ## Memory
 
-Save cross-project facts to `global`; only conventions the repo ships to `project`. Rules for every project go into weihung-basic-agent's `pi/AGENTS.md.in` or `rules/`, not memory.
+Save cross-project facts to `global`. Facts about one project go to that project: its `AGENTS.md` or rules if workers must follow them, else `project` memory. Never put a single project's facts in `global`. Rules for every project go into weihung-basic-agent's `pi/AGENTS.md.in` or `rules/`, not memory.
 
 ## Verification and delivery
 
