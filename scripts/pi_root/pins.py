@@ -60,6 +60,8 @@ PACKAGES = [
     "npm:cc-safety-net@2.8.3",
     "npm:pi-codex-image-gen@0.3.2",
     "npm:pi-robot-hand@0.9.0",
+    # team_work: start, hand off, pick up and close tracker tickets through ttt (TEAM_TOON_TACK); posts a handoff only on the user's confirm.
+    "npm:pi-team-work@0.1.0",
     "npm:pi-auto-tab-name@0.2.0",
     # show_doc: documents in the browser, answers back as messages; it replaced pi-herdr-doc-review (same tool name).
     "npm:pi-better-show@0.10.3",
