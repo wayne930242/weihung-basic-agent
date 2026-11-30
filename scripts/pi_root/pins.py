@@ -60,8 +60,6 @@ PACKAGES = [
     "npm:cc-safety-net@2.8.3",
     "npm:pi-codex-image-gen@0.3.2",
     "npm:pi-robot-hand@0.9.0",
-    # team_work: start, hand off, pick up and close tracker tickets through ttt (TEAM_TOON_TACK); posts a handoff only on the user's confirm.
-    "npm:pi-team-work@0.1.0",
     "npm:pi-auto-tab-name@0.2.0",
     # show_doc: documents in the browser, answers back as messages; it replaced pi-herdr-doc-review (same tool name).
     "npm:pi-better-show@0.10.3",
@@ -75,7 +73,7 @@ PACKAGES = [
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
     "npm:pi-evals@0.12.1",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
-    "npm:pi-team-work@0.1.0",
+    "npm:pi-team-work@0.1.1",
     "npm:@narumitw/pi-goal@0.55.5",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.48.0",
