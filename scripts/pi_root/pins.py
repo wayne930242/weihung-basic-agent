@@ -71,7 +71,7 @@ PACKAGES = [
     "npm:pi-loop-monitor@0.2.8",
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
-    "npm:pi-evals@0.12.1",
+    "npm:pi-evals@0.13.0",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.1.1",
     "npm:@narumitw/pi-goal@0.55.5",
