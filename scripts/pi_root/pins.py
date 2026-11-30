@@ -73,7 +73,7 @@ PACKAGES = [
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
     "npm:pi-evals@0.13.0",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
-    "npm:pi-team-work@0.3.0",
+    "npm:pi-team-work@0.4.0",
     "npm:@narumitw/pi-goal@0.55.11",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.48.0",
@@ -94,7 +94,7 @@ PLAYWRITER = "playwriter@0.13.0"
 AGENT_DESKTOP = "agent-desktop@1.3.1"
 # team-toon-tack: the ttt CLI, the managing-linear-tasks skill and the /ttt-* prompts (resources.py). Pinned like every other
 # package, since an unattended computer runs it in the account that holds a person's Linear key.
-TEAM_TOON_TACK = "team-toon-tack@3.20.0"
+TEAM_TOON_TACK = "team-toon-tack@3.21.1"
 # The statechart skill (MIT, Lauren Tan's pstack in cursor/plugins) and the TLC jar it runs, both fetched at a fixed
 # revision or checksum (scripts/pi_root/resources.py). The skill's own runner would install Java and the jar through mise;
 # the installer fetches the jar itself and the installed wrapper points the runner at it, so mise is not needed.
