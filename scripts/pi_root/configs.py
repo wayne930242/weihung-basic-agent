@@ -18,7 +18,9 @@ from .paths import CLAUDE_BRIDGE_CONFIG, COMPUTER_USE_CONFIG, HERDR_MODELS, HERD
 OPUS_1M = "claude-bridge/claude-opus-5-5"
 SONNET_1M = "claude-bridge/claude-sonnet-5-5"
 COMPACTION_OVERRIDES = {OPUS_1M: {"reserveTokens": 500_000}, SONNET_1M: {"reserveTokens": 500_000}}
-UI_SETTINGS = {"theme": "catppuccin-mocha", "editorPaddingX": 1, "collapseChangelog": True, "enableInstallTelemetry": False}
+UI_SETTINGS = {"theme": "catppuccin-mocha", "editorPaddingX": 1, "collapseChangelog": True}
+# pi 1.7.0 removed install telemetry and its setting; apply_ui gives back the `false` an earlier install wrote.
+RETIRED_UI_SETTINGS = ("enableInstallTelemetry",)
 # install.sh puts codebase-memory-mcp in ~/.local/bin; registering it here replaces any copy imported from another
 # agent's config, so its tools stay behind the `mcp` gateway instead of joining every prompt.
 CODEBASE_MEMORY = "codebase-memory-mcp"
@@ -50,6 +52,7 @@ def apply_ui(ctx: Context) -> None:
     state = ctx.state
     settings = read_json(ctx.settings_path)
     config = read_json(ctx.herdr_config_path)
+    restore_keys(state, "ui_settings", settings, RETIRED_UI_SETTINGS)
     remember_keys(state, "ui_settings", settings, UI_SETTINGS)
     state.setdefault("previous_terminal", deepcopy(settings.get("terminal")))
     state.setdefault("previous_panes", deepcopy(config.get("panes")))

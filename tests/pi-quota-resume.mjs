@@ -177,4 +177,14 @@ const resumed = { v: 1, state: 'resumed', reason: 'quota' };
   h.tick();
   assert.equal(h.sent.length, 1, 'bare rate limit retries after 5 minutes');
 }
+{
+  // pi 1.6.1+ also fires after_provider_response for HTTP errors and each retried attempt.
+  const h = harness();
+  const resetAt = h.state.now + 3 * HOUR;
+  h.handlers.get('after_provider_response')({ status: 429, headers: { 'anthropic-ratelimit-unified-status': 'rejected', 'anthropic-ratelimit-unified-reset': String(resetAt / 1000) } }, h.ctx);
+  h.handlers.get('after_provider_response')({ status: 500, headers: {} }, h.ctx);
+  h.state.branch = [error('429 rate limit')];
+  h.handlers.get('agent_settled')({aborted: false}, h.ctx);
+  assert.equal(h.events.at(-1).until, resetAt + RESUME_MARGIN_MS, 'a 429 reset holds through a later header-less 5xx retry');
+}
 console.log("pi quota resume: pass");

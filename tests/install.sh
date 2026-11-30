@@ -137,7 +137,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert not any(s.startswith("npm:pi-todo@") or "pi-curated-themes" in s for s in sources), sources
     assert not {"defaultProvider", "defaultModel", "defaultThinkingLevel", "enabledModels"} & set(settings), settings
     assert settings["theme"] == "catppuccin-mocha", settings
-    assert settings["enableInstallTelemetry"] is False, settings
+    assert "enableInstallTelemetry" not in settings, settings
     assert settings["editorPaddingX"] == 1, settings
     assert settings["collapseChangelog"] is True, settings
     assert settings["terminal"]["showTerminalProgress"] is True, settings

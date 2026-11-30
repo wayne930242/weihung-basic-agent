@@ -67,6 +67,23 @@ class ConfigTests(unittest.TestCase):
                 run_script("install.sh", home, "--skip-external")
                 self.assertEqual(path.exists(), before is not None, "a later install leaves the file alone")
 
+    def test_retired_install_telemetry_setting_gets_back_what_an_earlier_install_replaced(self):
+        # (settings before the earlier install, value now, expected after install)
+        cases = (({}, False, None), ({"enableInstallTelemetry": True}, False, True), ({}, True, True))
+        for before, current, expected in cases:
+            with self.subTest(before=before, current=current), tempfile.TemporaryDirectory() as directory:
+                home = Path(directory)
+                agent = home / ".pi/agent"
+                agent.mkdir(parents=True)
+                settings = agent / "settings.json"
+                settings.write_text(json.dumps({"enableInstallTelemetry": current}))
+                (agent / ".weihung-agent-root.json").write_text(json.dumps({
+                    "previous_ui_settings": {"enableInstallTelemetry": before.get("enableInstallTelemetry")},
+                    "previous_ui_settings_present": list(before),
+                    "installed_ui_settings": {"enableInstallTelemetry": False}}))
+                run_script("install.sh", home, "--skip-external", "--force")
+                self.assertEqual(json.loads(settings.read_text()).get("enableInstallTelemetry"), expected)
+
     def test_a_fresh_install_writes_no_computer_use_config(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
