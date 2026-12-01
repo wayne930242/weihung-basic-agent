@@ -52,7 +52,7 @@ PACKAGES = [
     # todo and /todos with a public ledger contract (todo/v1 entries, todo:changed, todo:guard) that Straw Boss and anchorloop read.
     "npm:pi-todo-ledger@0.14.0",
     THEME_PACKAGE,
-    "npm:pi-open-tui@0.4.7",
+    "npm:pi-open-tui@0.4.8",
     QUOTAS_SOURCE,
     "npm:pi-jev-compaction@1.0.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
@@ -91,7 +91,7 @@ HERDR_PLUGINS = (
 PLAYWRITER = "playwriter@0.13.0"
 # The agent-desktop CLI controls desktop apps through the accessibility tree (AX, UIA, AT-SPI). Ref actions are headless
 # by default: no pointer move, no focus change. skills/agent-desktop points agents at the guides the binary carries.
-AGENT_DESKTOP = "agent-desktop@1.3.1"
+AGENT_DESKTOP = "agent-desktop@1.4.0"
 # team-toon-tack: the ttt CLI, the managing-linear-tasks skill and the /ttt-* prompts (resources.py). Pinned like every other
 # package, since an unattended computer runs it in the account that holds a person's Linear key.
 TEAM_TOON_TACK = "team-toon-tack@3.23.0"
