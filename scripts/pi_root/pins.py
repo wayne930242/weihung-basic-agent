@@ -74,7 +74,7 @@ PACKAGES = [
     "npm:pi-evals@0.13.1",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.5.1",
-    "npm:@narumitw/pi-goal@0.55.11",
+    "npm:@narumitw/pi-goal@0.55.12",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.48.0",
     # Directory layers: a trusted folder with .pi/layer.json gives its skills, prompts, context, path-scoped rules and MCP servers
