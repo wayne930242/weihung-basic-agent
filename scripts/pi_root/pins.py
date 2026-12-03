@@ -52,12 +52,12 @@ PACKAGES = [
     # todo and /todos with a public ledger contract (todo/v1 entries, todo:changed, todo:guard) that Straw Boss and anchorloop read.
     "npm:pi-todo-ledger@0.15.0",
     THEME_PACKAGE,
-    "npm:pi-open-tui@0.4.8",
+    "npm:pi-open-tui@0.4.9",
     QUOTAS_SOURCE,
     "npm:pi-jev-compaction@1.0.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.1.2",
-    "npm:cc-safety-net@2.9.0",
+    "npm:cc-safety-net@2.9.1",
     "npm:pi-codex-image-gen@0.3.2",
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
