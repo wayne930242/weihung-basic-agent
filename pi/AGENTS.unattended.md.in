@@ -96,6 +96,14 @@ Before app-specific work outside the session's directory, read that app's `AGENT
 
 Start any process that must outlive its command (dev server, watcher) with `MonitorCreate`, never `&` or `nohup` in `bash`: pi stops a monitor's process group with the session, while a backgrounded `bash` child outlives it. Record its PID and port; when the work ends, `MonitorStop` it and confirm by PID and port that nothing of yours remains. An `agent-browser` session lives in a daemon pi does not manage, so close your own with `agent-browser --session <name> close`.
 
+The coordinator that opened a Herdr worktree removes it when its ticket ends: its MR opened, its train landed, or the ticket abandoned. The same holds for the worktree of a worker this box opened for work another computer pushed to it. Run `git worktree remove <path>`, never with `--force`, and only when all four hold:
+- no process has its cwd inside the worktree (`lsof +D <path>` lists none);
+- `git -C <path> status --porcelain --untracked-files=no` prints nothing;
+- `git -C <path> status --porcelain` lists no untracked file;
+- `git -C <path> branch -r --contains HEAD` names a remote branch.
+
+When one fails, keep the worktree and name it and the failed condition in the report. Branches are never deleted.
+
 A long-lived main (a standing session, or a coordinator that runs for days) rotates its session only on a concrete problem: the session repeatedly stalls (pi stops answering keys for seconds) because of its own long history, or compaction has visibly lost context the work needs. A milestone, a long history, or a doctor nudge alone is no reason, because a new session starts without the prompt cache.
 To rotate, write `scratch/handoff-<name>.md` with the goal, the anchor command and result, and the status of each open todo.
 List the monitors and loops to recreate, the reports you owe and to whom, and the branches and worktrees in flight. Quote the brief and the controller's last instructions verbatim.
