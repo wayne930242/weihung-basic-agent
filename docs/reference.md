@@ -31,8 +31,8 @@ The installer is idempotent; re-run it after pulling changes. `bash scripts/unin
 
 - installs or upgrades pi (`npm install -g @earendil-works/pi-coding-agent`) and runs `herdr integration install pi`, which reports each pi session's state to Herdr;
 - installs the pinned [Playwriter](https://github.com/remorses/playwriter) CLI (`npm install -g playwriter@0.13.0`), which drives the user's own Chrome through the Playwriter extension; uninstall removes it only when this install added it;
-- installs the pinned [agent-desktop](https://github.com/vercel-labs/agent-desktop) CLI (`npm install -g agent-desktop@1.4.0`), which operates desktop apps through the accessibility tree, headless by default (no pointer move, no focus change); `skills/agent-desktop` points agents at the guides the binary carries (`agent-desktop skills get desktop`). On macOS it needs Accessibility (and Screen Recording for screenshots) for the app that launches it, such as the terminal; `agent-desktop permissions` shows the state. Uninstall removes it only when this install added it. It replaced `@injaneity/pi-computer-use`: install retires that package and gives back the `headless` key an earlier install set in `~/.pi/agent/extensions/pi-computer-use.json`; its helper app `~/Applications/pi-computer-use.app` stays until you delete it;
-- installs the pi packages below, anchorloop, and this repository as a local pi package;
+- installs the pinned [agent-desktop](https://github.com/vercel-labs/agent-desktop) CLI (`npm install -g agent-desktop@1.4.0 --allow-scripts=agent-desktop`: npm 12 blocks install scripts by default, and its postinstall links the native binary), which operates desktop apps through the accessibility tree, headless by default (no pointer move, no focus change); `skills/agent-desktop` points agents at the guides the binary carries (`agent-desktop skills get desktop`). On macOS it needs Accessibility (and Screen Recording for screenshots) for the app that launches it, such as the terminal; `agent-desktop permissions` shows the state. Uninstall removes it only when this install added it. It replaced `@injaneity/pi-computer-use`: install retires that package and gives back the `headless` key an earlier install set in `~/.pi/agent/extensions/pi-computer-use.json`; its helper app `~/Applications/pi-computer-use.app` stays until you delete it;
+- installs the pi packages below, anchorloop, and this repository as a local pi package, with `npm_config_allow_git=all` on each `pi` call (unless already set), because npm 12 fetches no git dependency by default and pi-straw-boss pins `@nubl/maestro` by git ref;
 - generates `~/.pi/agent/AGENTS.md` from [pi/AGENTS.md.in](pi/AGENTS.md.in);
 - sets UI settings, the subagent host's pane placement and models (`~/.pi/agent/herdr-agents/config.json`, which pi-straw-boss reads), and MCP host-config discovery;
 - ports resources pi cannot install as packages: team-toon-tack, pi-skills, and the pinned statechart skill.
@@ -136,6 +136,7 @@ After installing changed routes, reload pi.
 Thinking levels are set per dispatch, not in configuration.
 
 pi's own default model and thinking level stay in `~/.pi/agent/settings.json` (`defaultProvider`, `defaultModel`, `defaultThinkingLevel`, `enabledModels`), managed by hand.
+A nonempty `enabledModels` also scopes subagents: a routed model outside it is dropped from the catalog and refused at dispatch, so add a new model there when it enters the models file.
 
 There is no model strategy profile or tier role any more; the installer removes the tier roles and marker keys an earlier install left behind.
 

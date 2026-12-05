@@ -251,7 +251,7 @@ class PackageTests(unittest.TestCase):
             with mock.patch.object(external, "run", fake_run), mock.patch.object(external, "require"), \
                     mock.patch.object(resources, "install_statechart"):
                 steps.install(home, skip_external=False, force=False)
-            self.assertEqual(uninstalled, [["pi-phoenix-otel", "--prefix", str(agent / "npm"), "--legacy-peer-deps"]])
+            self.assertEqual(uninstalled, [["pi-phoenix-otel", "--prefix", str(agent / "npm"), "--legacy-peer-deps", "--allow-git=all"]])
             self.assertFalse(quotas.exists())
 
     def test_the_unattended_profile_filters_owned_packages_by_name_not_version(self):

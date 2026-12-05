@@ -72,7 +72,10 @@ if '--prefix' in args:
     subprocess.run(["git", "-C", str(pi_skills), "add", "."], check=True)
     subprocess.run(["git", "-C", str(pi_skills), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"], check=True)
     # An optional plugin whose `pi` calls fail must not stop the install or uninstall.
-    write(bin_dir / "pi", f"#!/bin/sh\necho \"$@\" >> '{calls}'\ncase \"$*\" in */beta) exit 1;; esac\n", True)
+    # Each call also logs the allow-git opt-in it saw, which npm 12 needs to fetch pi-straw-boss's git dependency.
+    allow_git = base / "pi-allow-git.log"
+    write(bin_dir / "pi", f"#!/bin/sh\necho \"$@\" >> '{calls}'\necho \"${{npm_config_allow_git:-unset}} $*\" >> '{allow_git}'\n"
+          "case \"$*\" in */beta) exit 1;; esac\n", True)
     overlay = base / "overlay"
     write(overlay / "overlay.json", '{"plugins": {"alpha": {"name": "alpha", "variable": "PI_ALPHA_ROOT", "path": "../no-alpha"}, "beta": {"name": "beta", "variable": "PI_BETA_ROOT", "path": "../no-beta"}}}')
     herdr_calls = base / "herdr-calls"
@@ -96,7 +99,7 @@ case "$1 $2" in
     ;;
 esac
 """, True)
-    env = {**os.environ, "HOME": str(home), "PATH": f"{bin_dir}:{os.environ['PATH']}",
+    env = {**{key: value for key, value in os.environ.items() if key != "npm_config_allow_git"}, "HOME": str(home), "PATH": f"{bin_dir}:{os.environ['PATH']}",
            "WEIHUNG_OVERLAY": str(overlay),
            "TEST_TTT_FIXTURE": str(fixture), "PI_SKILLS_GIT": str(pi_skills), "TEST_NPM_CALLS": str(npm_calls), **make_pin(base)}
     agent = home / ".pi/agent"
@@ -112,7 +115,9 @@ esac
     assert f"install {STRAW_BOSS}" in calls.read_text().splitlines()
     assert STRAW_BOSS in json.loads((agent / "settings.json").read_text())["packages"]
     assert "install -g playwriter@0.13.0" in npm_calls.read_text().splitlines()
-    assert f"install -g {AGENT_DESKTOP}" in npm_calls.read_text().splitlines()
+    assert f"install -g {AGENT_DESKTOP} --allow-scripts=agent-desktop" in npm_calls.read_text().splitlines()
+    assert f"all install {STRAW_BOSS}" in allow_git.read_text().splitlines()
+    assert all(line.startswith("all ") for line in allow_git.read_text().splitlines()), allow_git.read_text()
     # Each Herdr plugin is installed at its pinned tag, once: a second install finds them there.
     plugin_installs = [f"plugin install {repo} --ref {ref} --yes" for _, repo, ref in HERDR_PLUGINS]
     assert [line for line in herdr_calls.read_text().splitlines() if line.startswith("plugin ") and line != "plugin list"] == plugin_installs

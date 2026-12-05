@@ -25,8 +25,17 @@ def require(tool: str, hint: str) -> None:
         raise ValueError(f"{tool} is not on PATH; {hint}")
 
 
+# npm 12 fetches no git dependency unless allow-git says so, and pi's package tree has one: pinned pi-straw-boss depends on
+# @nubl/maestro by git ref. Every `pi` command that installs or removes a package rebuilds that tree, so each gets the opt-in;
+# a value the caller set wins.
+PI_TREE_ALLOW_GIT = ("npm_config_allow_git", "all")
+
+
 def run(args: list[str], home: Path) -> None:
-    subprocess.run(args, check=True, env=environment(home))
+    env = environment(home)
+    if args[:1] == ["pi"]:
+        env.setdefault(*PI_TREE_ALLOW_GIT)
+    subprocess.run(args, check=True, env=env)
 
 
 def capture(args: list[str], home: Path) -> str:

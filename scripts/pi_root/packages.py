@@ -73,7 +73,8 @@ def remove_retired_installs(agent_dir: Path, home: Path) -> None:
             name = spec[:spec.find("@", 1)] if spec.find("@", 1) > 0 else spec
             if name in installed:
                 # pi uninstalls with --legacy-peer-deps too; without it a stale peer range elsewhere fails the uninstall.
-                external.run(["npm", "uninstall", name, "--prefix", str(npm_root), "--legacy-peer-deps"], home)
+                # Rebuilding the tree refetches its git dependency, which npm 12 refuses without the opt-in (see external.run).
+                external.run(["npm", "uninstall", name, "--prefix", str(npm_root), "--legacy-peer-deps", "--allow-git=all"], home)
         elif source in KEEP_CHECKOUT:
             # Running sessions that loaded it before the switch launch their children from this checkout; it leaves settings now
             # and the disk once every session has reloaded onto pi-straw-boss's host.
@@ -159,6 +160,9 @@ def plan(ctx: Context) -> None:
 
 # Global npm CLIs the default profile installs, each with the state key that records whether the user had it before install.
 GLOBAL_CLIS = ((PLAYWRITER, "playwriter_preinstalled"), (AGENT_DESKTOP, "agent_desktop_preinstalled"))
+# npm 12 runs no install script unless allowScripts covers it; agent-desktop's postinstall links its native binary, without
+# which the CLI only prints how to allow it.
+SCRIPTED_CLIS = ("agent-desktop",)
 
 
 def npm_name(spec: str) -> str:
@@ -222,7 +226,9 @@ def apply(ctx: Context) -> None:
                     listed = subprocess.run(["npm", "ls", "-g", "--depth=0", npm_name(spec)], capture_output=True, check=False)
                     state[preinstalled] = listed.returncode == 0
                     ctx.save()
-                external.run(["npm", "install", "-g", spec], home)
+                name = npm_name(spec)
+                allow = [f"--allow-scripts={name}"] if name in SCRIPTED_CLIS else []
+                external.run(["npm", "install", "-g", spec, *allow], home)
         external.run(["herdr", "integration", "install", "pi"], home)
         state["integration_installed"] = True
         ctx.save()
