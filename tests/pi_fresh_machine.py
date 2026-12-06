@@ -114,7 +114,7 @@ esac
     assert ANCHORLOOP_PACKAGE not in installed
     assert f"install {STRAW_BOSS}" in calls.read_text().splitlines()
     assert STRAW_BOSS in json.loads((agent / "settings.json").read_text())["packages"]
-    assert "install -g playwriter@0.13.0" in npm_calls.read_text().splitlines()
+    assert "install -g playwriter@0.14.0" in npm_calls.read_text().splitlines()
     assert f"install -g {AGENT_DESKTOP} --allow-scripts=agent-desktop" in npm_calls.read_text().splitlines()
     assert f"all install {STRAW_BOSS}" in allow_git.read_text().splitlines()
     assert all(line.startswith("all ") for line in allow_git.read_text().splitlines()), allow_git.read_text()
