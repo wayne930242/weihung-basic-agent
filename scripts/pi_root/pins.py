@@ -73,7 +73,7 @@ PACKAGES = [
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
     "npm:pi-evals@0.13.1",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
-    "npm:pi-team-work@0.5.0",
+    "npm:pi-team-work@0.5.1",
     "npm:@narumitw/pi-goal@0.55.11",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.48.0",
