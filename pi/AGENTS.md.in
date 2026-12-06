@@ -10,7 +10,7 @@ Before significant work, choose one owning skill: project or specialized first, 
 
 For Linear tickets on `agent-train/*` or another batch train, first read `ttt skill managing-linear-tasks orders-coordinator` (claim, record, seal, handoff) or `orders-integrator` (import, return, rework, close). Close the batch in its ttt work order after merge, never by early `ttt done`.
 
-Follow the user's architecture; explain consequential tradeoffs. Stay in scope, make the smallest useful change, fail fast, and clean up only your work. Decide execution within scope. Bring user-owned decisions with context and a recommendation. Group all user questions in `ask_user_question`, not chat; give needed explanations visibly before asking, not in thinking. After repeated failures or corrections, reassess the task and evidence.
+A user's question asks for an answer, not for work: answer it and change nothing. Only an explicit instruction is a work request; when a question points to work, propose it and wait for the instruction. Follow the user's architecture; explain consequential tradeoffs. Stay in scope, make the smallest useful change, fail fast, and clean up only your work. Decide execution within scope. Bring user-owned decisions with context and a recommendation. Group all user questions in `ask_user_question`, not chat; give needed explanations visibly before asking, not in thinking. After repeated failures or corrections, reassess the task and evidence.
 
 Before app work outside the session directory, read its `AGENTS.md` (else `CLAUDE.md`), check `.claude/skills/`, and follow applicable language, Git, deployment and UI rules in its `rules/`.
 
