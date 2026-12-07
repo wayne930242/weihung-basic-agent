@@ -1,7 +1,9 @@
 """An overlay checkout layered over this one: its skills, instruction additions, and the stale links of an earlier layout."""
 
 import json
+import os
 import shutil
+from unittest import mock
 import sys
 import tempfile
 import unittest
@@ -23,6 +25,80 @@ def make_overlay(base: Path, skills: tuple[str, ...] = ("extra-skill",)) -> Path
 
 
 class OverlayTests(unittest.TestCase):
+    def test_mcp_overlay_lifecycle(self):
+        from pi_root import configs
+        from pi_root.context import Context
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            overlay = make_overlay(base)
+            ctx = Context(base / 'home', {})
+            path = configs.mcp_config_path(ctx.agent_dir)
+            configs.apply_mcp(ctx)
+            initial = json.loads(path.read_text())
+            initial['mcpServers']['mine'] = {'command': 'before'}
+            path.write_text(json.dumps(initial))
+            src = overlay / 'pi/mcp.json'
+            wanted = {'mine': {'command': 'after'}, 'extra': {'command': 'extra'}}
+            src.write_text(json.dumps({'mcpServers': wanted}))
+            with mock.patch.dict(os.environ, WEIHUNG_OVERLAY=str(overlay)):
+                with self.assertRaisesRegex(ValueError, '--force'):
+                    configs.apply_overlay_servers(ctx)
+                ctx.force = True
+                configs.apply_overlay_servers(ctx)
+                merged = json.loads(path.read_text())
+                self.assertEqual(merged['mcpServers'], initial['mcpServers'] | wanted)
+                merged['mcpServers']['extra'] = {'command': 'edited'}
+                path.write_text(json.dumps(merged))
+                ctx.force = False
+                with self.assertRaisesRegex(ValueError, 'extra'):
+                    configs.apply_overlay_servers(ctx)
+                ctx.force = True
+                src.write_text(json.dumps({'mcpServers': {'extra': wanted['extra']}}))
+                configs.apply_overlay_servers(ctx)
+                self.assertEqual(json.loads(path.read_text())['mcpServers'], initial['mcpServers'] | {'extra': wanted['extra']})
+                configs.restore_overlay_servers(ctx)
+                self.assertEqual(json.loads(path.read_text()), initial)
+                src.write_text(json.dumps({'mcpServers': {configs.CODEBASE_MEMORY: {}}}))
+                with self.assertRaisesRegex(ValueError, 'managed by basic'):
+                    configs.apply_overlay_servers(ctx)
+
+    def test_uv_overlay_lifecycle(self):
+        from pi_root import overlay_tools
+        from pi_root.context import Context
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            overlay = make_overlay(base)
+            ctx = Context(base / 'home', {})
+            ctx.home.mkdir()
+            src = overlay / 'overlay.json'
+            uv = base / 'uv'
+            uv.write_text('#!/bin/sh\necho "$*" >> "$HOME/log"\nif [ "$2" = list ]; then /bin/cat "$HOME/list"; fi\n')
+            uv.chmod(0o755)
+            listing = ctx.home / 'list'
+            listing.write_text('prior v1\n- prior\n')
+            with mock.patch.dict(os.environ, PATH=str(base), WEIHUNG_OVERLAY=str(overlay)):
+                for bad in ('x>=1', 'x==1.*', 'x==banana', 'x==1 --foo'):
+                    src.write_text(json.dumps({'uvTools': [bad]}))
+                    with self.assertRaisesRegex(ValueError, 'exact'):
+                        overlay_tools.apply(ctx)
+                src.write_text(json.dumps({'uvTools': ['prior==1', 'mine==1', 'extra==1']}))
+                ctx.skip_external = True
+                overlay_tools.apply(ctx)
+                self.assertFalse((ctx.home / 'log').exists())
+                ctx.skip_external = False
+                with mock.patch.dict(os.environ, PATH=''):
+                    with self.assertRaisesRegex(ValueError, 'uv is not on PATH'):
+                        overlay_tools.apply(ctx)
+                overlay_tools.apply(ctx)
+                listing.write_text('prior v1\nmine v1\nextra v1\n')
+                src.write_text(json.dumps({'uvTools': ['mine==2']}))
+                overlay_tools.apply(ctx)
+                listing.write_text('prior v1\nmine v2\n')
+                overlay_tools.restore(ctx)
+                self.assertEqual((ctx.home / 'log').read_text().splitlines(), [
+                    'tool list', 'tool install mine==1', 'tool install extra==1', 'tool list',
+                    'tool install --force mine==2', 'tool uninstall extra', 'tool list', 'tool uninstall mine'])
+
     def test_flow_links_from_both_checkouts(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory).resolve()

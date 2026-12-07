@@ -241,6 +241,46 @@ def restore_overlay_models(ctx: Context) -> None:
     write_or_remove(path, config)
 
 
+def overlay_servers() -> dict:
+    root = overlay_root()
+    servers = read_json(root / "pi/mcp.json").get("mcpServers", {}) if root else {}
+    if not isinstance(servers, dict) or not all(isinstance(entry, dict) for entry in servers.values()):
+        raise ValueError("overlay pi/mcp.json: mcpServers must map server names to objects")
+    if CODEBASE_MEMORY in servers:
+        raise ValueError(f"overlay pi/mcp.json: {CODEBASE_MEMORY} is managed by basic")
+    return servers
+
+
+def merge_overlay_servers(ctx: Context, desired: dict) -> None:
+    path = mcp_config_path(ctx.agent_dir)
+    config = read_json(path)
+    servers = config.get("mcpServers", {})
+    previous = ctx.state.setdefault("previous_overlay_servers", {})
+    installed = ctx.state.get("installed_overlay_servers", {})
+    for name, entry in desired.items():
+        current = servers.get(name)
+        if current not in (None, entry, installed.get(name)) and not ctx.force:
+            raise ValueError(f"{path} server `{name}` differs from overlay pi/mcp.json; rerun with --force to replace it")
+        previous.setdefault(name, current)
+        servers[name] = entry
+    for name in installed.keys() - desired.keys():
+        restore_value(servers, name, installed[name], previous.pop(name, None))
+    if servers:
+        config["mcpServers"] = servers
+    else:
+        config.pop("mcpServers", None)
+    write_or_remove(path, config)
+    ctx.state["installed_overlay_servers"] = desired
+
+
+def apply_overlay_servers(ctx: Context) -> None:
+    merge_overlay_servers(ctx, overlay_servers())
+
+
+def restore_overlay_servers(ctx: Context) -> None:
+    merge_overlay_servers(ctx, {})
+
+
 def overlay_trusted_dirs(home: Path) -> list[str]:
     """The directories the overlay's pi/trust.json lists, `~` expanded and canonical like pi's own trust keys."""
     root = overlay_root()

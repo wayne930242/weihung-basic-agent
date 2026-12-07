@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
-from . import configs, instructions, packages, tower_mode, unattended
+from . import configs, instructions, overlay_tools, packages, tower_mode, unattended
 from .context import Context
 from .jsonfile import read_json
 from .paths import MARKER, overlay_root
@@ -28,6 +28,8 @@ STEPS = (
     Step("ui", configs.apply_ui, configs.restore_ui),
     Step("herdr-models", configs.apply_herdr_models, configs.restore_herdr_models),
     Step("overlay-models", configs.apply_overlay_models, configs.restore_overlay_models),
+    Step("overlay-mcp", configs.apply_overlay_servers, configs.restore_overlay_servers),
+    Step("overlay-uv-tools", overlay_tools.apply, overlay_tools.restore),
     Step("overlay-trust", configs.apply_overlay_trust, configs.restore_overlay_trust),
     Step("overlay-claude-settings", configs.apply_overlay_claude_settings, configs.restore_overlay_claude_settings),
     Step("compaction", configs.apply_compaction, configs.restore_compaction),
@@ -53,6 +55,8 @@ def install(home: Path, skip_external: bool, force: bool, profile: str | None = 
     else:
         ctx.state.pop("overlay", None)
     # Planning writes nothing, so an install that stops at its first step leaves no marker behind.
+    configs.overlay_servers()
+    overlay_tools.pins()
     packages.plan(ctx)
     for step in STEPS:
         step.apply(ctx)
