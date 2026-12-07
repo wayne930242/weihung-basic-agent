@@ -52,7 +52,7 @@ PACKAGES = [
     # todo and /todos with a public ledger contract (todo/v1 entries, todo:changed, todo:guard) that Straw Boss and anchorloop read.
     "npm:pi-todo-ledger@0.15.0",
     THEME_PACKAGE,
-    "npm:pi-open-tui@0.4.9",
+    "npm:pi-open-tui@0.4.10",
     QUOTAS_SOURCE,
     "npm:pi-jev-compaction@1.0.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
@@ -91,7 +91,7 @@ HERDR_PLUGINS = (
     ("wayne930242.straw-boss-reaper", "wayne930242/pi-straw-boss/herdr-reaper", "v0.88.0", "reaper_plugin_preinstalled"),
 )
 # The Playwriter CLI drives the user's own Chrome through its extension; playwriter-relay.ts starts its relay.
-PLAYWRITER = "playwriter@0.14.0"
+PLAYWRITER = "playwriter@0.15.1"
 # The agent-desktop CLI controls desktop apps through the accessibility tree (AX, UIA, AT-SPI). Ref actions are headless
 # by default: no pointer move, no focus change. skills/agent-desktop points agents at the guides the binary carries.
 AGENT_DESKTOP = "agent-desktop@1.4.0"
