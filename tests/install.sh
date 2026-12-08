@@ -124,7 +124,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert registry and all("@" in name[1:] for name in registry), registry
     assert {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["themes/catppuccin-mocha.json"]} in settings["packages"], settings
     todo_ledger, = [pin for pin in PACKAGES if isinstance(pin, str) and pin.startswith("npm:pi-todo-ledger@")]
-    assert todo_ledger in sources and "npm:cc-safety-net@2.9.1" in sources, sources
+    assert todo_ledger in sources and "npm:cc-safety-net@2.9.2" in sources, sources
     assert not any(s.startswith("npm:@juicesharp/rpiv-todo@") for s in sources), sources
     assert "npm:pi-codex-image-gen@0.3.2" in sources and "npm:pi-web-access@0.48.0" in sources, sources
     robot_hand, = [pin for pin in PACKAGES if isinstance(pin, str) and pin.startswith("npm:pi-robot-hand@")]
