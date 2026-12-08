@@ -3,6 +3,8 @@
   "agents": {
     "scout": "claude-bridge/claude-sonnet-5-5",
     "worker": "claude-bridge/claude-sonnet-5-5",
+    "writer": "openai-codex/gpt-6.2-sol",
+    "reader": "openai-codex/gpt-6.2-sol",
     "reviewer": "claude-bridge/claude-opus-5-5",
     "adversarial-reviewer": "claude-bridge/claude-opus-5-5",
     "visual-tester": "claude-bridge/claude-sonnet-5-5",
