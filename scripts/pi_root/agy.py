@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import external, unattended
 from .context import Context
+from .jsonfile import write_json
 from .packages import package_id, package_source
 from .paths import AGY_PLUGIN_MANIFEST_URL, AGY_PLUGIN_MANIFEST_URL_VARIABLE, AGY_SAFETY_NET_PLUGIN
 from .pins import PACKAGES
@@ -67,6 +68,7 @@ def installed_plugin_version(home: Path) -> str | None:
 
 
 HOOKS = Path(".gemini/config/hooks.json")
+MAESTRO_GROUP = "maestro-agy"
 # The hook entry cc-safety-net wrote into hooks.json before it shipped a plugin; its installer removes it.
 LEGACY_HOOK = re.compile(r"cc-safety-net(?:\.js)?\s+hook\s+(?:\S+\s+)*(?:--agy-cli|-ac)(?:\s|[\"']|$)")
 PREVIOUS_HOOKS, INSTALLED_HOOKS = "previous_agy_hooks", "installed_agy_hooks"
@@ -83,6 +85,28 @@ def record_legacy_hook(ctx: Context, before: str | None) -> None:
         return
     ctx.state[PREVIOUS_HOOKS], ctx.state[INSTALLED_HOOKS] = before, after
     ctx.save()
+
+
+def write_maestro_groups(ctx: Context, groups: dict, *, keep_file: bool) -> None:
+    """Carry our own group change through a matching legacy snapshot; user edits still invalidate it."""
+    path = ctx.home / HOOKS
+    tracks_legacy = PREVIOUS_HOOKS in ctx.state and read_text(path) == ctx.state[INSTALLED_HOOKS]
+    if keep_file or groups:
+        write_json(path, groups)
+    else:
+        path.unlink(missing_ok=True)
+    if tracks_legacy:
+        previous = json.loads(ctx.state[PREVIOUS_HOOKS])
+        installed = json.loads(ctx.state[INSTALLED_HOOKS] or "{}")
+        # If the plugin removed a legacy entry inside this group itself, keep that original until uninstall.
+        if previous.get(MAESTRO_GROUP) == installed.get(MAESTRO_GROUP):
+            if MAESTRO_GROUP in groups:
+                previous[MAESTRO_GROUP] = groups[MAESTRO_GROUP]
+            else:
+                previous.pop(MAESTRO_GROUP, None)
+        ctx.state[PREVIOUS_HOOKS] = json.dumps(previous, indent=2, ensure_ascii=False) + "\n"
+        ctx.state[INSTALLED_HOOKS] = read_text(path)
+        ctx.save()
 
 
 def restore_legacy_hook(ctx: Context) -> None:

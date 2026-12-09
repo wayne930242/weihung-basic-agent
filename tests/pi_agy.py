@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -31,6 +32,7 @@ def pinned_safety_net() -> str:
 PLUGIN = Path(".gemini/config/plugins/cc-safety-net")
 HOOKS = Path(".gemini/config/hooks.json")
 LEGACY_HOOK = "npx -y cc-safety-net hook --agy-cli"
+MAESTRO_HOOK = "npm/node_modules/@weihung1017/maestro/dist/maestro/adapters/agy/stop-hook.js"
 
 
 class SafetyNetTests(unittest.TestCase):
@@ -51,11 +53,15 @@ class SafetyNetTests(unittest.TestCase):
             hooks = home / HOOKS
             if hooks.exists():
                 config = json.loads(hooks.read_text())
+                before = json.dumps(config)
                 for group in config.values():
+                    if "PreToolUse" not in group:
+                        continue
                     group["PreToolUse"] = [{**entry, "hooks": [hook for hook in entry["hooks"] if hook["command"] != LEGACY_HOOK]}
                                            for entry in group.get("PreToolUse", [])]
                     group["PreToolUse"] = [entry for entry in group["PreToolUse"] if entry["hooks"]]
-                hooks.write_text(json.dumps(config, indent=2))
+                if json.dumps(config) != before:
+                    hooks.write_text(json.dumps(config, indent=2) + "\n")
         return run
 
     def test_a_legacy_hook_the_installer_removed_comes_back_on_uninstall(self):
@@ -70,6 +76,26 @@ class SafetyNetTests(unittest.TestCase):
             self.run_step(home, agy.restore_safety_net, state)
             self.assertEqual(json.loads((home / HOOKS).read_text()), legacy)
             self.assertFalse([key for key in state if "hooks" in key], state)
+
+    def test_switch_to_unattended_still_restores_the_legacy_hook_after_maestro_is_removed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            ctx = Context(home, {})
+            hook = ctx.agent_dir / MAESTRO_HOOK
+            hook.parent.mkdir(parents=True)
+            hook.touch()
+            hooks = home / HOOKS
+            hooks.parent.mkdir(parents=True)
+            legacy = {"safety": {"PreToolUse": [{"hooks": [{"command": LEGACY_HOOK}]}]}}
+            hooks.write_text(json.dumps(legacy))
+            with mock.patch.object(agy, "on_path", return_value=True):
+                agy_config.apply(ctx)
+                self.assertIn("maestro-agy", json.loads(hooks.read_text()))
+                self.run_step(home, agy.apply_safety_net, ctx.state)
+                ctx.profile = "unattended"
+                agy_config.apply(ctx)
+                self.run_step(home, agy.apply_safety_net, ctx.state, profile=ctx.profile)
+            self.assertEqual(json.loads(hooks.read_text()), legacy)
 
     # The version the upstream plugin branch reports before install; None when it cannot be read (offline).
     upstream: str | None = "pin"
@@ -297,6 +323,90 @@ class AgyConfigTests(unittest.TestCase):
         path = self.config / name
         return json.loads(path.read_text()) if name.endswith(".json") else path.read_text()
 
+    def install_maestro(self, ctx: Context) -> Path:
+        hook = ctx.agent_dir / MAESTRO_HOOK
+        hook.parent.mkdir(parents=True)
+        hook.touch()
+        return hook
+
+    def test_maestro_registers_both_events_beside_user_groups_and_reruns_cleanly(self) -> None:
+        ctx = Context(self.home / "pi user's home", {})
+        hook = self.install_maestro(ctx)
+        path = ctx.home / HOOKS
+        path.parent.mkdir(parents=True)
+        theirs = {"mine": {"Stop": [{"command": "log-session"}]}}
+        path.write_text(json.dumps(theirs))
+        self.run_step(agy_config.apply, ctx)
+        installed = json.loads(path.read_text())
+        group = installed.pop("maestro-agy")
+        self.assertEqual(installed, theirs)
+        self.assertEqual(set(group), {"Stop", "SessionStart"})
+        for entries in group.values():
+            [entry] = entries
+            self.assertEqual(set(entry), {"command"})
+            self.assertEqual(shlex.split(entry["command"]), ["node", str(hook.resolve())])
+        before = path.read_bytes(), path.stat().st_mtime_ns, json.dumps(ctx.state)
+        self.run_step(agy_config.apply, ctx)
+        self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns, json.dumps(ctx.state)), before)
+        self.run_step(agy_config.restore, ctx)
+        self.assertEqual(json.loads(path.read_text()), theirs)
+
+    def test_maestro_conflict_needs_force_and_uninstall_restores_the_original_group(self) -> None:
+        ctx = self.context()
+        self.install_maestro(ctx)
+        self.config.mkdir(parents=True)
+        path = self.home / HOOKS
+        original = {"maestro-agy": {"Stop": [{"command": "before"}]}}
+        path.write_text(json.dumps(original))
+        with self.assertRaisesRegex(ValueError, "maestro-agy.*--force"):
+            self.run_step(agy_config.apply, ctx)
+        self.assertEqual(self.read("hooks.json"), original)
+        ctx.force = True
+        self.run_step(agy_config.apply, ctx)
+        installed = self.read("hooks.json")
+        edited = {"maestro-agy": {"Stop": [{"command": "edited"}]}, "extra": {"custom": []}}
+        path.write_text(json.dumps(edited))
+        ctx.force = False
+        with self.assertRaisesRegex(ValueError, "maestro-agy.*--force"):
+            self.run_step(agy_config.apply, ctx)
+        self.assertEqual(self.read("hooks.json"), edited)
+        ctx.force = True
+        self.run_step(agy_config.apply, ctx)
+        self.assertEqual(self.read("hooks.json"), installed | {"extra": edited["extra"]})
+        self.run_step(agy_config.restore, ctx)
+        self.assertEqual(self.read("hooks.json"), original | {"extra": edited["extra"]})
+
+    def test_uninstall_leaves_a_later_hook_edit_untouched(self) -> None:
+        ctx = self.context()
+        self.install_maestro(ctx)
+        self.run_step(agy_config.apply, ctx)
+        edited = '{"maestro-agy": {"Stop": [{"command": "mine"}]}}'
+        (self.home / HOOKS).write_text(edited)
+        self.run_step(agy_config.restore, ctx)
+        self.assertEqual((self.home / HOOKS).read_text(), edited)
+
+    def test_missing_maestro_warns_once_and_does_not_write_hooks(self) -> None:
+        ctx = Context(self.home / "no maestro", {})
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.run_step(agy_config.apply, ctx)
+        self.assertEqual(len(stderr.getvalue().splitlines()), 1)
+        self.assertIn("stop-hook.js", stderr.getvalue())
+        self.assertFalse((ctx.home / HOOKS).exists())
+        self.assertTrue((ctx.home / agy_config.RULES).is_file())
+
+    def test_switch_to_unattended_restores_an_empty_hooks_file_even_without_agy(self) -> None:
+        ctx = self.context()
+        self.install_maestro(ctx)
+        self.config.mkdir(parents=True)
+        path = self.home / HOOKS
+        path.write_text("{}")
+        self.run_step(agy_config.apply, ctx)
+        self.assertIn("maestro-agy", self.read("hooks.json"))
+        ctx.profile = "unattended"
+        self.run_step(agy_config.apply, ctx, on_path=False)
+        self.assertEqual(self.read("hooks.json"), {})
+
     def test_no_literal_or_runtime_credential_reaches_agy(self):
         for name, entry in HOSTILE_SERVERS.items():
             with self.subTest(name):
@@ -450,6 +560,7 @@ class AgyConfigTests(unittest.TestCase):
         self.assertEqual([Path(line).name for line in result.stdout.split()], ["python-tool"])
 
     def test_install_and_uninstall_succeed_quietly_without_agy(self):
+        self.install_maestro(self.context())
         env = {"PATH": path_without_agy()}
         for script, *options in (("install.sh", "--no-overlay"), ("uninstall.sh",)):
             result = run_script(script, self.home, "--skip-external", *options, env=env, check=False)
@@ -462,11 +573,14 @@ class AgyConfigTests(unittest.TestCase):
         bin_dir.mkdir()
         (bin_dir / "agy").write_text("#!/bin/sh\nexit 0\n")
         (bin_dir / "agy").chmod(0o755)
+        self.install_maestro(self.context())
         env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
         run_script("install.sh", self.home, "--skip-external", "--no-overlay", env=env)
         self.assertTrue((self.config / "AGENTS.md").is_file())
         self.assertIn("codebase-memory-mcp", self.read("mcp_config.json")["mcpServers"])
+        self.assertIn("maestro-agy", self.read("hooks.json"))
         run_script("uninstall.sh", self.home, "--skip-external", env=env)
+        self.assertFalse((self.home / HOOKS).exists())
         self.assertFalse((self.config / "AGENTS.md").exists())
         self.assertFalse((self.config / "skills.json").exists())
 

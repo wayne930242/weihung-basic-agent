@@ -8,6 +8,7 @@ prompt override, nothing inside agy, and never its login or tokens.
 - skills.json: a discovery manifest naming ~/.agents/skills and anchorloop's skills, scanned one level deep like
   ~/.gemini/config/skills/. The CLI-only folders ~/.gemini/skills and ~/.gemini/antigravity-cli/skills stay untouched:
   a skill there would override ours of the same name.
+- hooks.json: Maestro's Stop and SessionStart commands, tracked as one group beside the user's own hook groups.
 - mcp_config.json: the servers of ~/.pi/agent/mcp-adapter.json in agy's format, merged beside the user's own. A server that
   takes a credential is left out, whether pi resolves it at runtime (an env reference or `!command`, a bearer token or its
   store, a header command, headers) or it is written literally (see agy_server), so no secret is copied into a second file.
@@ -21,6 +22,7 @@ the ~/.gemini folders install created once they are empty.
 
 import json
 import re
+import shlex
 import sys
 from copy import deepcopy
 from pathlib import Path
@@ -39,6 +41,8 @@ CONFIG = Path(".gemini/config")
 RULES = CONFIG / "AGENTS.md"
 SKILLS_MANIFEST = CONFIG / "skills.json"
 MCP_CONFIG = CONFIG / "mcp_config.json"
+MAESTRO_HOOK = Path("npm/node_modules/@weihung1017/maestro/dist/maestro/adapters/agy/stop-hook.js")
+HOOK_RECORD = "agy_maestro_hook"
 # agy truncates a rules file past 24,000 bytes.
 RULE_FILE_LIMIT = 24_000
 
@@ -210,6 +214,51 @@ def merge_servers(ctx: Context, desired: dict) -> None:
         ctx.state.pop("previous_agy_servers", None)
 
 
+def hook_groups(path: Path) -> dict:
+    groups = read_json(path)
+    if not isinstance(groups, dict):
+        raise ValueError(f"{path} must contain an object of hook groups")
+    return groups
+
+
+def install_maestro_hook(ctx: Context) -> None:
+    hook = ctx.agent_dir / MAESTRO_HOOK
+    if not hook.is_file():
+        print(f"Maestro hook not found at {hook}; skipped the maestro-agy hook group.", file=sys.stderr)
+        return
+    command = shlex.join(["node", str(hook.resolve())])
+    desired = {event: [{"command": command}] for event in ("Stop", "SessionStart")}
+    path, name = ctx.home / agy.HOOKS, agy.MAESTRO_GROUP
+    groups = hook_groups(path)
+    record = ctx.state.get(HOOK_RECORD)
+    if name in groups and groups[name] != desired and (not record or groups[name] != record["installed"]) and not ctx.force:
+        raise ValueError(f"{path} group `{name}` differs from the Maestro hook; rerun with --force to replace it")
+    if record is None:
+        record = ctx.state[HOOK_RECORD] = {"file_present": path.exists()}
+        if name in groups:
+            record["previous"] = groups[name]
+    record["installed"] = desired
+    ctx.save()
+    if groups.get(name) != desired:
+        groups[name] = desired
+        agy.write_maestro_groups(ctx, groups, keep_file=True)
+
+
+def restore_maestro_hook(ctx: Context) -> None:
+    record = ctx.state.get(HOOK_RECORD)
+    if not record:
+        return
+    path, name = ctx.home / agy.HOOKS, agy.MAESTRO_GROUP
+    groups = hook_groups(path)
+    if groups.get(name) == record["installed"]:
+        if "previous" in record:
+            groups[name] = record["previous"]
+        else:
+            del groups[name]
+        agy.write_maestro_groups(ctx, groups, keep_file=record["file_present"])
+    del ctx.state[HOOK_RECORD]
+
+
 def apply(ctx: Context) -> None:
     # The profile comes first: a switch to unattended takes the files out whether or not agy is still there.
     if unattended.is_unattended(ctx.profile):
@@ -221,12 +270,17 @@ def apply(ctx: Context) -> None:
     if len(rules.encode()) > RULE_FILE_LIMIT:
         raise ValueError(f"the generated {RULES} is {len(rules.encode())} bytes; agy truncates a rules file past {RULE_FILE_LIMIT}")
     agy.note_created_dirs(ctx)
+    install_maestro_hook(ctx)
     resources.managed_resource(ctx.home, ctx.state, ctx.home / RULES, rules.encode(), ctx.force)
     resources.managed_resource(ctx.home, ctx.state, ctx.home / SKILLS_MANIFEST, skills_manifest(ctx).encode(), ctx.force)
     merge_servers(ctx, agy_servers(ctx))
 
 
 def restore(ctx: Context) -> None:
+    try:
+        restore_maestro_hook(ctx)
+    except ValueError as error:
+        print(f"{error}; left its hook groups in place.", file=sys.stderr)
     try:
         merge_servers(ctx, {})
     except ValueError as error:
