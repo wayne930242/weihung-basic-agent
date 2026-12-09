@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from pi_root import agy, agy_config, external, pins, steps
 from pi_root.context import Context
-from support.pi import ROOT, run_script
+from support.pi import ROOT, path_without_agy, run_script
 
 NO_OVERLAY = {key: value for key, value in os.environ.items() if key != "WEIHUNG_OVERLAY"}
 
@@ -210,6 +210,14 @@ class AgyConfigTests(unittest.TestCase):
         self.assertFalse((self.config / "AGENTS.md").exists())
         self.assertFalse((self.config / "skills.json").exists())
         self.assertFalse(self.read("mcp_config.json") if (self.config / "mcp_config.json").exists() else {})
+
+    def test_install_and_uninstall_succeed_quietly_without_agy(self):
+        env = {"PATH": path_without_agy()}
+        for script, *options in (("install.sh", "--no-overlay"), ("uninstall.sh",)):
+            result = run_script(script, self.home, "--skip-external", *options, env=env, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertLessEqual(len([line for line in result.stderr.splitlines() if "agy" in line.lower()]), 1, result.stderr)
+            self.assertFalse((self.home / ".gemini").exists(), script)
 
     def test_the_installer_runs_the_step_and_uninstall_restores(self):
         bin_dir = self.home / "bin"

@@ -7,6 +7,18 @@ INSTALL_SCRIPT="$REPO_ROOT/scripts/install.sh"
 UNINSTALL_SCRIPT="$REPO_ROOT/scripts/uninstall.sh"
 unset WEIHUNG_OVERLAY
 
+# Antigravity CLI on the developer's PATH would make the installer write ~/.gemini; these tests run as on a machine without it.
+path_without_agy() {
+  local dir out=""
+  local IFS=:
+  for dir in $PATH; do
+    [[ -x "$dir/agy" ]] || out="${out:+$out:}$dir"
+  done
+  printf '%s' "$out"
+}
+PATH="$(path_without_agy)"
+export PATH
+
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
   exit 1

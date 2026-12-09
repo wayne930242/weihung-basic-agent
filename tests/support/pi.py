@@ -24,6 +24,12 @@ def fake_npm_install(args: list[str]) -> None:
     cli.chmod(0o755)
 
 
+def path_without_agy() -> str:
+    """PATH minus every directory holding an `agy`, as on a machine without Antigravity CLI."""
+    return os.pathsep.join(directory for directory in os.environ["PATH"].split(os.pathsep)
+                           if not os.access(os.path.join(directory, "agy"), os.X_OK))
+
+
 def run_script(script: str, home: Path, *args: str, env: dict | None = None, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["bash", str(ROOT / "scripts" / script), "--home", str(home), *args],

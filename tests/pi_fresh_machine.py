@@ -22,6 +22,7 @@ def pinned(pattern: str) -> tuple[str, ...]:
 
 STRAW_BOSS = pinned(r'"(npm:pi-straw-boss@[^"]+)"')[0]
 AGENT_DESKTOP = pinned(r'AGENT_DESKTOP = "([^"]+)"')[0]
+SAFETY_NET = pinned(r'"npm:(cc-safety-net@[^"]+)"')[0]
 # Each Herdr plugin as (id, repository path, tag).
 HERDR_PLUGINS = [match[:3] for match in re.findall(r'\("(wayne930242\.[^"]+)", "([^"]+)", "([^"]+)", "([^"]+)"\)', PINS)]
 assert [plugin_id for plugin_id, _, _ in HERDR_PLUGINS] == ["wayne930242.straw-boss", "wayne930242.straw-boss-reaper"], HERDR_PLUGINS
@@ -99,6 +100,19 @@ case "$1 $2" in
     ;;
 esac
 """, True)
+    # Antigravity CLI: a fake agy, and a fake npx standing in for the pinned cc-safety-net installer, which puts the plugin
+    # where `agy plugin install` would.
+    npx_calls = base / "npx-calls.log"
+    write(bin_dir / "agy", "#!/bin/sh\nexit 0\n", True)
+    write(bin_dir / "npx", f"""#!/bin/sh
+echo "$@" >> '{npx_calls}'
+plugin="$HOME/.gemini/config/plugins/cc-safety-net"
+case "$*" in
+  *' install --agy-cli') mkdir -p "$plugin/.antigravity-plugin"
+    printf '{{"name": "cc-safety-net", "version": "{SAFETY_NET.split("@")[1]}"}}' > "$plugin/.antigravity-plugin/plugin.json";;
+  *' uninstall --agy-cli') rm -rf "$plugin";;
+esac
+""", True)
     env = {**{key: value for key, value in os.environ.items() if key != "npm_config_allow_git"}, "HOME": str(home), "PATH": f"{bin_dir}:{os.environ['PATH']}",
            "WEIHUNG_OVERLAY": str(overlay),
            "TEST_TTT_FIXTURE": str(fixture), "PI_SKILLS_GIT": str(pi_skills), "TEST_NPM_CALLS": str(npm_calls), **make_pin(base)}
@@ -117,6 +131,9 @@ esac
     assert "install -g playwriter@0.15.1" in npm_calls.read_text().splitlines()
     assert f"install -g {AGENT_DESKTOP} --allow-scripts=agent-desktop" in npm_calls.read_text().splitlines()
     assert f"all install {STRAW_BOSS}" in allow_git.read_text().splitlines()
+    assert npx_calls.read_text().splitlines() == [f"-y {SAFETY_NET} install --agy-cli"], npx_calls.read_text()
+    assert (home / ".gemini/config/AGENTS.md").is_file()
+    assert "codebase-memory-mcp" in json.loads((home / ".gemini/config/mcp_config.json").read_text())["mcpServers"]
     assert all(line.startswith("all ") for line in allow_git.read_text().splitlines()), allow_git.read_text()
     # Each Herdr plugin is installed at its pinned tag, once: a second install finds them there.
     plugin_installs = [f"plugin install {repo} --ref {ref} --yes" for _, repo, ref in HERDR_PLUGINS]
@@ -133,6 +150,7 @@ esac
     assert f"github:{STRAW_BOSS_PLUGIN[0]}@{STRAW_BOSS_PLUGIN[1]}" in herdr_plugins.read_text()
     # Uninstall removes the plugins install added.
     run("uninstall.sh", home, env)
+    assert npx_calls.read_text().splitlines()[-1] == f"-y {SAFETY_NET} uninstall --agy-cli", npx_calls.read_text()
     assert not any(plugin_id in herdr_plugins.read_text() for plugin_id, _, _ in HERDR_PLUGINS)
     run("install.sh", home, env)
 
