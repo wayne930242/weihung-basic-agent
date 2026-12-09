@@ -12,7 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from pi_root import external, resources, steps
 from pi_root.pins import PACKAGES
-from support.pi import fake_npm_install, run_script
+from support.pi import fake_npm_install, path_without_agy, run_script
+
+# The steps run as on a machine without Antigravity CLI; tests/pi_agy.py covers it.
+os.environ["PATH"] = path_without_agy()
 
 FORK_PIN = "git:github.com/wayne930242/pi-herdr-agents@2045e55da0c7ac52ab41e053992ad12015a9a3c2"
 NPM_RELEASE = "npm:pi-herdr-agents@2.0.4"
