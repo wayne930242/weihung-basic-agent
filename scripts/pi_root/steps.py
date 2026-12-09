@@ -37,8 +37,9 @@ STEPS = (
     # pi packages, the tools they need, and the resources ported beside them.
     Step("packages", packages.apply, packages.restore),
     # Antigravity CLI, when agy is on PATH; last, so it reads what the steps above settled.
-    Step("agy-safety-net", agy.apply_safety_net, agy.restore_safety_net),
     Step("agy-config", agy_config.apply, agy_config.restore),
+    # Last: a plugin that left its pin fails here, after every other step applied.
+    Step("agy-safety-net", agy.apply_safety_net, agy.restore_safety_net),
 )
 
 

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -24,15 +25,57 @@ def pinned_safety_net() -> str:
     return source.removeprefix("npm:")
 
 
+PLUGIN = Path(".gemini/config/plugins/cc-safety-net")
+
+
 class SafetyNetTests(unittest.TestCase):
+    # The version the fake installer puts in the plugin's manifest, as the upstream plugin branch would.
+    plugin_version: str | None = None
+
+    def fake_installer(self, home: Path, calls: list[list[str]]):
+        def run(args: list[str], _home: Path) -> None:
+            calls.append(args)
+            plugin = home / PLUGIN
+            if args[-2:] == ["install", "--agy-cli"]:
+                (plugin / ".antigravity-plugin").mkdir(parents=True, exist_ok=True)
+                version = self.plugin_version or pinned_safety_net().split("@")[1]
+                (plugin / ".antigravity-plugin/plugin.json").write_text(json.dumps({"name": "cc-safety-net", "version": version}))
+            elif args[-2:] == ["uninstall", "--agy-cli"] and plugin.exists():
+                shutil.rmtree(plugin)
+        return run
+
     def run_step(self, home: Path, action, state: dict, *, on_path: bool = True, skip_external: bool = False,
                  profile: str = "default") -> list[list[str]]:
         calls: list[list[str]] = []
         ctx = Context(home, state, skip_external=skip_external, profile=profile)
-        with mock.patch.object(external, "run", lambda args, _home: calls.append(args)), \
+        with mock.patch.object(external, "run", self.fake_installer(home, calls)), \
                 mock.patch.object(agy, "on_path", lambda: on_path):
             action(ctx)
         return calls
+
+    def test_a_plugin_other_than_the_pin_fails_the_step_and_goes_back_out(self):
+        spec = pinned_safety_net()
+        self.plugin_version = "9.9.9"
+        with tempfile.TemporaryDirectory() as directory:
+            home, state = Path(directory), {}
+            with self.assertRaisesRegex(ValueError, "9.9.9"):
+                self.run_step(home, agy.apply_safety_net, state)
+            self.assertFalse((home / PLUGIN).exists())
+            self.assertNotIn("agy_safety_net_preinstalled", state)
+            calls: list[list[str]] = []
+            with mock.patch.object(external, "run", self.fake_installer(home, calls)), mock.patch.object(agy, "on_path", lambda: True):
+                with self.assertRaises(ValueError):
+                    agy.apply_safety_net(Context(home, state))
+            self.assertEqual(calls, [["npx", "-y", spec, "install", "--agy-cli"], ["npx", "-y", spec, "uninstall", "--agy-cli"]])
+
+    def test_a_users_plugin_at_another_version_fails_the_step_and_stays(self):
+        self.plugin_version = "9.9.9"
+        with tempfile.TemporaryDirectory() as directory:
+            home, state = Path(directory), {}
+            (home / PLUGIN).mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "9.9.9"):
+                self.run_step(home, agy.apply_safety_net, state)
+            self.assertTrue((home / PLUGIN / ".antigravity-plugin/plugin.json").exists())
 
     def test_install_adds_the_pinned_plugin_and_uninstall_removes_it(self):
         spec = pinned_safety_net()

@@ -2,8 +2,13 @@
 
 Only the default profile installs it: the unattended profile drops cc-safety-net with the other desktop packages, and a switch to
 it takes the plugin back out.
+
+The cc-safety-net pin selects the installer that runs (`npx -y cc-safety-net@<pin> install --agy-cli`). That installer runs
+`agy plugin install` on the upstream `plugin` branch, whatever it holds at the time, so the step then reads the installed plugin's
+version and fails when it is not the pin's: a plugin this install added goes back out, one the user had stays.
 """
 
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -21,6 +26,13 @@ SAFETY_NET_PREINSTALLED = "agy_safety_net_preinstalled"
 
 def on_path() -> bool:
     return shutil.which(AGY) is not None
+
+
+def installed_plugin_version(home: Path) -> str | None:
+    try:
+        return json.loads((home / AGY_SAFETY_NET_PLUGIN / ".antigravity-plugin/plugin.json").read_text()).get("version")
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 def safety_net_spec() -> str:
@@ -42,7 +54,18 @@ def apply_safety_net(ctx: Context) -> None:
     if SAFETY_NET_PREINSTALLED not in ctx.state:
         ctx.state[SAFETY_NET_PREINSTALLED] = (ctx.home / AGY_SAFETY_NET_PLUGIN).is_dir()
         ctx.save()
-    external.run(["npx", "-y", safety_net_spec(), "install", "--agy-cli"], ctx.home)
+    spec = safety_net_spec()
+    external.run(["npx", "-y", spec, "install", "--agy-cli"], ctx.home)
+    pinned = spec.rsplit("@", 1)[1]
+    found = installed_plugin_version(ctx.home)
+    if found != pinned:
+        added = not ctx.state[SAFETY_NET_PREINSTALLED]
+        if added:
+            restore_safety_net(ctx)
+        raise ValueError(f"the cc-safety-net plugin agy installed is {found or 'unreadable'}, not the pinned {pinned}: its installer "
+                         "takes the plugin from the upstream plugin branch. "
+                         + ("This install took it back out" if added else "It was there before this install, so it stays")
+                         + "; bump the npm:cc-safety-net pin to the plugin's release and rerun.")
 
 
 def restore_safety_net(ctx: Context) -> None:
