@@ -118,6 +118,18 @@ class SafetyNetTests(unittest.TestCase):
         names = [step.name for step in steps.STEPS]
         self.assertIn("agy-safety-net", names)
 
+    def test_the_scheduled_update_sees_agy(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pi_pins", ROOT / "scripts/pi-pins.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as directory:
+            fake = Path(directory) / "agy"
+            fake.write_text("#!/bin/sh\n")
+            fake.chmod(0o755)
+            with mock.patch.dict("os.environ", PATH=f"{directory}:{os.environ['PATH']}"):
+                self.assertIn(directory, module.tool_directories())
+
 
 PI_ADAPTER_SERVERS = {
     "codebase-memory-mcp": {"command": "/home/u/.local/bin/codebase-memory-mcp"},
@@ -278,6 +290,13 @@ class AgyConfigTests(unittest.TestCase):
         self.assertFalse((self.config / "AGENTS.md").exists())
         self.assertFalse((self.config / "skills.json").exists())
         self.assertFalse(self.read("mcp_config.json") if (self.config / "mcp_config.json").exists() else {})
+
+    def test_switching_to_unattended_takes_the_files_out_even_without_agy(self):
+        state = {"anchorloop": "npm:pi-anchorloop@3.12.0"}
+        self.run_step(agy_config.apply, self.context(state))
+        self.run_step(agy_config.apply, self.context(state, profile="unattended"), on_path=False)
+        self.assertFalse((self.config / "AGENTS.md").exists())
+        self.assertFalse((self.config / "skills.json").exists())
 
     def test_install_and_uninstall_succeed_quietly_without_agy(self):
         env = {"PATH": path_without_agy()}

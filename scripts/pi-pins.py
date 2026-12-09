@@ -72,7 +72,8 @@ SMOKE_TIMEOUT_SECONDS = 120
 # Tools install.sh calls; launchd starts jobs with a bare PATH, so the schedule records where each lives.
 # python3 comes first so its directory precedes /usr/bin, whose Python is too old for pi-target.py.
 REQUIRED_TOOLS = ("python3", "pi", "npm", "node", "git", "bash")
-OPTIONAL_TOOLS = ("herdr", "playwriter")
+# agy: the scheduled install keeps Antigravity CLI's plugin and config current (scripts/pi_root/agy.py).
+OPTIONAL_TOOLS = ("herdr", "playwriter", "agy")
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
 

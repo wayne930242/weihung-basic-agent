@@ -206,10 +206,11 @@ def merge_servers(ctx: Context, desired: dict) -> None:
 
 
 def apply(ctx: Context) -> None:
-    if not agy.on_path():
-        return
+    # The profile comes first: a switch to unattended takes the files out whether or not agy is still there.
     if unattended.is_unattended(ctx.profile):
         restore(ctx)
+        return
+    if not agy.on_path():
         return
     rules = rules_text(ctx.profile)
     if len(rules.encode()) > RULE_FILE_LIMIT:
