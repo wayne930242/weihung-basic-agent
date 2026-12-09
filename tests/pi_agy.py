@@ -28,6 +28,8 @@ def pinned_safety_net() -> str:
 
 
 PLUGIN = Path(".gemini/config/plugins/cc-safety-net")
+HOOKS = Path(".gemini/config/hooks.json")
+LEGACY_HOOK = "npx -y cc-safety-net hook --agy-cli"
 
 
 class SafetyNetTests(unittest.TestCase):
@@ -44,7 +46,29 @@ class SafetyNetTests(unittest.TestCase):
                 (plugin / ".antigravity-plugin/plugin.json").write_text(json.dumps({"name": "cc-safety-net", "version": version}))
             elif args[-2:] == ["uninstall", "--agy-cli"] and plugin.exists():
                 shutil.rmtree(plugin)
+            # Both commands drop a legacy hook-config entry, as cc-safety-net's installer does.
+            hooks = home / HOOKS
+            if hooks.exists():
+                config = json.loads(hooks.read_text())
+                for group in config.values():
+                    group["PreToolUse"] = [{**entry, "hooks": [hook for hook in entry["hooks"] if hook["command"] != LEGACY_HOOK]}
+                                           for entry in group.get("PreToolUse", [])]
+                    group["PreToolUse"] = [entry for entry in group["PreToolUse"] if entry["hooks"]]
+                hooks.write_text(json.dumps(config, indent=2))
         return run
+
+    def test_a_legacy_hook_the_installer_removed_comes_back_on_uninstall(self):
+        legacy = {"safety": {"PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": LEGACY_HOOK}]}]},
+                  "other": {"Stop": [{"type": "command", "command": "other-hook"}]}}
+        with tempfile.TemporaryDirectory() as directory:
+            home, state = Path(directory), {}
+            (home / HOOKS).parent.mkdir(parents=True)
+            (home / HOOKS).write_text(json.dumps(legacy))
+            self.run_step(home, agy.apply_safety_net, state)
+            self.assertNotIn(LEGACY_HOOK, (home / HOOKS).read_text())
+            self.run_step(home, agy.restore_safety_net, state)
+            self.assertEqual(json.loads((home / HOOKS).read_text()), legacy)
+            self.assertFalse([key for key in state if "hooks" in key], state)
 
     def run_step(self, home: Path, action, state: dict, *, on_path: bool = True, skip_external: bool = False,
                  profile: str = "default") -> list[list[str]]:
