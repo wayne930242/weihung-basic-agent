@@ -167,6 +167,16 @@ AGY_SERVERS = {
 }
 
 
+AGY_RULE_TOKENS = {
+    "&", ".claude/skills/", ".gitignore", "AGENTS.md", "CLAUDE.md", "agent-browser --session <name> close", "agent-train/*",
+    "ast-grep", "browser.md", "clean-architecture.md", "codebase-memory-mcp", "codesign", "dependencies.md", "deployment.md",
+    "docker pull", "git check-ignore -v <tracked-file>", "git diff <last green sha>..HEAD", "git push --force-with-lease", "go.md",
+    "markdown.md", "nohup", "orders-integrator", "presenting.md", "python.md", "rules/", "security", "session-rotation.md",
+    "shell.md", "sudo", "system-dialogs.md", "ttt done", "ttt skill managing-linear-tasks orders-coordinator", "typescript.md",
+    "ui-design.md", "~/.pi/agent/rules/",
+}
+
+
 class AgyConfigTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
@@ -211,6 +221,12 @@ class AgyConfigTests(unittest.TestCase):
         self.assertNotIn("## Memory", rules)
         self.assertNotIn("## Model and dispatch", rules)
         self.assertLess(len(rules.encode()), agy_config.RULE_FILE_LIMIT)
+
+    def test_the_rules_name_only_known_tools_and_paths(self):
+        # Every backticked name the generated rules carry. A name new to the template lands here first: add it only when agy
+        # has it too, else drop it through REPLACEMENTS, PI_ONLY or DROPPED_SECTIONS.
+        tokens = set(re.findall(r"`([^`\n]+)`", agy_config.rules_text("default")))
+        self.assertEqual(tokens, AGY_RULE_TOKENS, sorted(tokens ^ AGY_RULE_TOKENS))
 
     def test_every_mapping_still_finds_its_pi_text(self):
         template = (ROOT / "pi/AGENTS.md.in").read_text()
