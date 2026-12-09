@@ -131,7 +131,8 @@ When `agy` is on PATH, the default profile also wires Antigravity CLI to this se
 
 The `maestro-agy` group in `~/.gemini/config/hooks.json` registers `Stop` and `SessionStart` for Maestro's agy sessions.
 Both events run `dist/maestro/adapters/agy/stop-hook.js` from `@weihung1017/maestro` in pi's npm tree; the hook does nothing outside a Maestro session.
-If the script is missing, install warns once and leaves `hooks.json` alone.
+If the script is missing, install warns once and removes the group it installed or restores the group it replaced; a hand-edited group stays as it is.
+If `hooks.json` is invalid JSON or its top level is not an object, install warns and leaves the file untouched, then continues with agy's rules, skills and MCP servers.
 A conflicting `maestro-agy` group needs `--force` to replace it; other groups stay as they are.
 Uninstall or a switch to unattended restores the group's pre-install value (or removes the group if it was new), unless the user has since edited it.
 

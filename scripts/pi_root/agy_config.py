@@ -214,17 +214,25 @@ def merge_servers(ctx: Context, desired: dict) -> None:
         ctx.state.pop("previous_agy_servers", None)
 
 
+class InvalidHookGroups(ValueError):
+    """Skip Maestro when agy's shared hooks file cannot be read as an object."""
+
+
 def hook_groups(path: Path) -> dict:
-    groups = read_json(path)
+    try:
+        groups = read_json(path)
+    except ValueError as error:
+        raise InvalidHookGroups(str(error)) from error
     if not isinstance(groups, dict):
-        raise ValueError(f"{path} must contain an object of hook groups")
+        raise InvalidHookGroups(f"{path} must contain an object of hook groups")
     return groups
 
 
 def install_maestro_hook(ctx: Context) -> None:
     hook = ctx.agent_dir / MAESTRO_HOOK
     if not hook.is_file():
-        print(f"Maestro hook not found at {hook}; skipped the maestro-agy hook group.", file=sys.stderr)
+        outcome = restore_maestro_hook(ctx)
+        print(f"Maestro hook not found at {hook}; {outcome}.", file=sys.stderr)
         return
     command = shlex.join(["node", str(hook.resolve())])
     desired = {event: [{"command": command}] for event in ("Stop", "SessionStart")}
@@ -244,19 +252,26 @@ def install_maestro_hook(ctx: Context) -> None:
         agy.write_maestro_groups(ctx, groups, keep_file=True)
 
 
-def restore_maestro_hook(ctx: Context) -> None:
+def restore_maestro_hook(ctx: Context) -> str:
     record = ctx.state.get(HOOK_RECORD)
     if not record:
-        return
+        return "skipped the maestro-agy hook group"
     path, name = ctx.home / agy.HOOKS, agy.MAESTRO_GROUP
     groups = hook_groups(path)
     if groups.get(name) == record["installed"]:
         if "previous" in record:
             groups[name] = record["previous"]
+            outcome = f"restored the previous {name} group"
         else:
             del groups[name]
+            outcome = f"removed the stale {name} group"
         agy.write_maestro_groups(ctx, groups, keep_file=record["file_present"])
+    elif name in groups:
+        outcome = f"kept the hand-edited {name} group"
+    else:
+        outcome = f"the {name} group was already absent"
     del ctx.state[HOOK_RECORD]
+    return outcome
 
 
 def apply(ctx: Context) -> None:
@@ -270,7 +285,10 @@ def apply(ctx: Context) -> None:
     if len(rules.encode()) > RULE_FILE_LIMIT:
         raise ValueError(f"the generated {RULES} is {len(rules.encode())} bytes; agy truncates a rules file past {RULE_FILE_LIMIT}")
     agy.note_created_dirs(ctx)
-    install_maestro_hook(ctx)
+    try:
+        install_maestro_hook(ctx)
+    except InvalidHookGroups as error:
+        print(f"{error}; skipped the maestro-agy hook group.", file=sys.stderr)
     resources.managed_resource(ctx.home, ctx.state, ctx.home / RULES, rules.encode(), ctx.force)
     resources.managed_resource(ctx.home, ctx.state, ctx.home / SKILLS_MANIFEST, skills_manifest(ctx).encode(), ctx.force)
     merge_servers(ctx, agy_servers(ctx))

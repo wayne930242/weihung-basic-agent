@@ -97,6 +97,27 @@ class SafetyNetTests(unittest.TestCase):
                 self.run_step(home, agy.apply_safety_net, ctx.state, profile=ctx.profile)
             self.assertEqual(json.loads(hooks.read_text()), legacy)
 
+    def test_legacy_hook_inside_the_users_maestro_group_survives_a_forced_install(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            ctx = Context(Path(directory), {}, force=True)
+            hooks = ctx.home / HOOKS
+            hooks.parent.mkdir(parents=True)
+            original = {"maestro-agy": {"PreToolUse": [{"hooks": [{"command": LEGACY_HOOK}]}],
+                                        "Stop": [{"command": "user-hook"}]}}
+            hooks.write_text(json.dumps(original))
+            # The plugin was installed before this machine had Maestro's hook.
+            self.run_step(ctx.home, agy.apply_safety_net, ctx.state)
+            self.assertNotIn(LEGACY_HOOK, hooks.read_text())
+            hook = ctx.agent_dir / MAESTRO_HOOK
+            hook.parent.mkdir(parents=True)
+            hook.touch()
+            with mock.patch.object(agy, "on_path", return_value=True):
+                agy_config.apply(ctx)
+            self.assertIn("SessionStart", json.loads(hooks.read_text())["maestro-agy"])
+            self.run_step(ctx.home, agy.restore_safety_net, ctx.state)
+            agy_config.restore(ctx)
+            self.assertEqual(json.loads(hooks.read_text()), original)
+
     # The version the upstream plugin branch reports before install; None when it cannot be read (offline).
     upstream: str | None = "pin"
     # Set to make the fake installer fail, as npx does when the registry is unreachable.
@@ -394,6 +415,52 @@ class AgyConfigTests(unittest.TestCase):
         self.assertIn("stop-hook.js", stderr.getvalue())
         self.assertFalse((ctx.home / HOOKS).exists())
         self.assertTrue((ctx.home / agy_config.RULES).is_file())
+
+    def test_disappearing_script_retires_only_our_group_and_reports_what_it_did(self) -> None:
+        for hand_edited in (False, True):
+            with self.subTest(hand_edited=hand_edited):
+                ctx = Context(self.home / str(hand_edited), {})
+                hook = self.install_maestro(ctx)
+                path = ctx.home / HOOKS
+                path.parent.mkdir(parents=True)
+                theirs = {"mine": {"Stop": [{"command": "user-hook"}]}}
+                path.write_text(json.dumps(theirs))
+                self.run_step(agy_config.apply, ctx)
+                self.assertIn("maestro-agy", json.loads(path.read_text()))
+                hook.unlink()
+                if hand_edited:
+                    theirs["maestro-agy"] = {"Stop": [{"command": "new-hook"}]}
+                    path.write_text(json.dumps(theirs))
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    self.run_step(agy_config.apply, ctx)
+                self.assertEqual(json.loads(path.read_text()), theirs)
+                self.assertNotIn(agy_config.HOOK_RECORD, ctx.state)
+                [warning] = stderr.getvalue().splitlines()
+                self.assertIn("stop-hook.js", warning)
+                self.assertIn("kept the hand-edited" if hand_edited else "removed the stale", warning)
+
+    def test_bad_hooks_file_skips_only_maestro(self) -> None:
+        for i, bad in enumerate(("{ not json", "[]")):
+            with self.subTest(bad=bad):
+                ctx = Context(self.home / str(i), {})
+                self.install_maestro(ctx)
+                (ctx.agent_dir / "mcp-adapter.json").write_text(json.dumps({"mcpServers": {"docs": PI_ADAPTER_SERVERS["docs"]}}))
+                hooks = ctx.home / HOOKS
+                hooks.parent.mkdir(parents=True)
+                hooks.write_text(bad)
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    self.run_step(agy_config.apply, ctx)
+                [warning] = stderr.getvalue().splitlines()
+                self.assertIn(str(hooks), warning)
+                self.assertIn("maestro-agy", warning)
+                self.assertEqual(hooks.read_text(), bad)
+                self.assertNotIn(agy_config.HOOK_RECORD, ctx.state)
+                self.assertTrue((hooks.parent / "AGENTS.md").is_file())
+                self.assertTrue((hooks.parent / "skills.json").is_file())
+                self.assertEqual(json.loads((hooks.parent / "mcp_config.json").read_text()),
+                                 {"mcpServers": {"docs": AGY_SERVERS["docs"]}})
 
     def test_switch_to_unattended_restores_an_empty_hooks_file_even_without_agy(self) -> None:
         ctx = self.context()
