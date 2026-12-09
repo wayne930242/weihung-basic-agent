@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
-from . import agy, configs, instructions, overlay_tools, packages, tower_mode, unattended
+from . import agy, agy_config, configs, instructions, overlay_tools, packages, tower_mode, unattended
 from .context import Context
 from .jsonfile import read_json
 from .paths import MARKER, overlay_root
@@ -38,6 +38,7 @@ STEPS = (
     Step("packages", packages.apply, packages.restore),
     # Antigravity CLI, when agy is on PATH; last, so it reads what the steps above settled.
     Step("agy-safety-net", agy.apply_safety_net, agy.restore_safety_net),
+    Step("agy-config", agy_config.apply, agy_config.restore),
 )
 
 

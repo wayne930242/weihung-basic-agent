@@ -36,7 +36,9 @@ Installs this repository's pi setup:
   - everything scripts/pi-target.py install manages: pi itself, its Herdr
     integration, pi packages, anchorloop, this repository's pi package, the
     generated ~/.pi/agent/AGENTS.md, model routing, UI settings,
-    the overlay's optional plugins (when their checkouts exist), and team-toon-tack
+    the overlay's optional plugins (when their checkouts exist), team-toon-tack,
+    and, when agy is on PATH, Antigravity CLI's cc-safety-net plugin and its
+    ~/.gemini/config AGENTS.md, skills.json and mcp_config.json
 
 Pass --skip-external to install configuration only, without npm, pi, Herdr,
 or network installers.

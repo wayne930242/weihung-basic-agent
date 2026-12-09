@@ -36,7 +36,7 @@ The installer is idempotent; re-run it after pulling changes. `bash scripts/unin
 - generates `~/.pi/agent/AGENTS.md` from [pi/AGENTS.md.in](pi/AGENTS.md.in);
 - sets UI settings, the subagent host's pane placement and models (`~/.pi/agent/herdr-agents/config.json`, which pi-straw-boss reads), and MCP host-config discovery;
 - ports resources pi cannot install as packages: team-toon-tack, pi-skills, and the pinned statechart skill;
-- when Antigravity CLI (`agy`) is on PATH, under the default profile, runs the pinned cc-safety-net's own installer (`npx -y cc-safety-net@<pin> install --agy-cli`, the version taken from the `npm:cc-safety-net` pin), which runs `agy plugin install` into `~/.gemini/config/plugins/cc-safety-net` and guards `run_command` and `manage_task` input with a PreToolUse hook. Other `~/.gemini/config/hooks.json` groups stay. Uninstall runs `uninstall --agy-cli` only when this install added the plugin; the unattended profile takes it back out.
+- when Antigravity CLI (`agy`) is on PATH, under the default profile, writes its [global rules, skill manifest and MCP servers](#antigravity-cli) and runs the pinned cc-safety-net's own installer (`npx -y cc-safety-net@<pin> install --agy-cli`, the version taken from the `npm:cc-safety-net` pin), which runs `agy plugin install` into `~/.gemini/config/plugins/cc-safety-net` and guards `run_command` and `manage_task` input with a PreToolUse hook. Other `~/.gemini/config/hooks.json` groups stay. Uninstall runs `uninstall --agy-cli` only when this install added the plugin; the unattended profile takes it back out.
 
 Every file it writes is recorded in `~/.pi/agent/.weihung-agent-root.json`, so uninstall removes exactly those files and restores the previous settings values.
 
@@ -118,6 +118,18 @@ Other keys in these files stay as the user wrote them.
 `~/.pi/agent/AGENTS.md` is generated, not linked: edit [pi/AGENTS.md.in](pi/AGENTS.md.in) and re-run the installer. It covers language, work routing through skills, dispatch in Herdr, code discovery through LSP, ast-grep, and codebase-memory, and verification. It names the pi-straw-boss roles but no model: models live in pi and `~/.pi/agent/herdr-agents/config.json`.
 
 The files in [rules/](rules/) (deployment, dependencies, clean architecture, UI design, browser automation, presenting, Mac system dialogs, session rotation, and Go, Python, shell, TypeScript, and Markdown conventions) are not loaded into every session. The instructions list each file with the work it covers, and pi reads the matching file from `~/.pi/agent/rules/` before that work. A new rule file needs its entry in that list.
+
+## Antigravity CLI
+
+When `agy` is on PATH, the default profile also wires Antigravity CLI to this setup, through the customization files Antigravity documents ([customization discovery](https://antigravity.google/docs/customization-discovery)); nothing overrides its system prompt, and its login and tokens are never touched. `scripts/pi_root/agy_config.py` writes:
+
+| File | Source |
+|---|---|
+| `~/.gemini/config/AGENTS.md` | the same instructions as `~/.pi/agent/AGENTS.md` (the template plus the overlay's `pi/AGENTS.append.md`), minus what only pi can do: paragraphs and list items naming pi tools (`todo`, `subagent`, `MonitorCreate`, `robot_hand`, `ask_user_question`, `show_doc`, the `mcp` gateway and others) or the subagent host, and the Memory section. A few sentences are reworded for agy instead (`REPLACEMENTS`); `tests/pi_agy.py` fails when one no longer matches the template. agy loads every global rules file, so `GEMINI.md` is never written beside it. |
+| `~/.gemini/config/skills.json` | a discovery manifest naming `~/.agents/skills` and anchorloop's `skills/` folder by absolute path. The CLI-only folders `~/.gemini/skills` and `~/.gemini/antigravity-cli/skills` stay untouched. |
+| `~/.gemini/config/mcp_config.json` | the servers of `~/.pi/agent/mcp-adapter.json` (`command`, `args`, `env`, `cwd`; `url` becomes `serverUrl`), merged beside the user's own servers. A server whose credential pi resolves at runtime stays out and the install names it: an env reference (`${NAME}`, `$env:NAME`, `{env:NAME}`), an env key that names a secret, `headers`, a bearer token or its store, a header command, or `oauth` client settings. pi-only keys (description, lifecycle, timeouts, tool filters) are dropped. |
+
+The two generated files are tracked by hash and `mcp_config.json` server by server: a reinstall replaces them, a hand edit stops the install until `--force` backs it up, and uninstall gives back what they replaced. Projects reach agy through their own `AGENTS.md`/`GEMINI.md` and `.agents/{rules,skills}`, which agy reads up to the repository root; it does not read `.claude/skills`.
 
 ## Models
 
