@@ -124,6 +124,8 @@ ENV_REFERENCE = re.compile(r"\$\{\w+(?::-[^}]*)?\}|\$env:\w+|\{env:\w+\}")
 CREDENTIAL_WORD = re.compile(r"token|secret|passw|api[-_]?key|authori[sz]ation|bearer", re.IGNORECASE)
 SECRET_NAME = re.compile(r"token|secret|passw|key(?:$|_)|(?:^|_)pat(?:$|_)|auth|credential|cookie|session|private", re.IGNORECASE)
 URL_USERINFO = re.compile(r"://[^/@\s]+@")
+# A URL with a query string (signed links, `?key=`) in an argument or env value.
+URL_QUERY = re.compile(r"://[^\s?]*\?")
 RUNTIME_CREDENTIALS = ("bearerToken", "bearerTokenEnv", "bearerTokenStore", "requestHeadersCommand", "headers", "oauth")
 
 
@@ -147,7 +149,8 @@ def agy_server(entry: object) -> tuple[dict | None, str]:
     if any(value.startswith("!") for value in values):
         # pi-mcp-adapter runs a `!command` env value and passes its output.
         return None, "its env runs a command for a secret pi resolves at runtime"
-    if any(CREDENTIAL_WORD.search(text) or URL_USERINFO.search(text) for text in [*values, *map(str, entry.get("args") or [])]):
+    if any(CREDENTIAL_WORD.search(text) or URL_USERINFO.search(text) or URL_QUERY.search(text)
+           for text in [*values, *map(str, entry.get("args") or [])]):
         return None, "its arguments or env carry a literal credential"
     url = entry.get("url")
     if url and ("?" in url or URL_USERINFO.search(url) or CREDENTIAL_WORD.search(url)):

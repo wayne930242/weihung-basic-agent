@@ -226,6 +226,8 @@ HOSTILE_SERVERS = {
     "token-arg": {"command": "tool", "args": ["--token=SEKRET"]},
     "auth-arg": {"command": "tool", "args": ["--header", "Authorization: Bearer SEKRET"]},
     "api-key-arg": {"command": "tool", "args": ["--api-key", "SEKRET"]},
+    "query-url-arg": {"command": "tool", "args": ["--endpoint", "https://example.com/feed?sig=SEKRET"]},
+    "query-url-env": {"command": "tool", "env": {"FEED": "https://example.com/feed?k=SEKRET"}},
     "pat-env": {"command": "tool", "env": {"GH_PAT": "SEKRET"}},
     "auth-env": {"command": "tool", "env": {"AUTH": "SEKRET"}},
     "stripe-env": {"command": "tool", "env": {"STRIPE_KEY": "SEKRET"}},
