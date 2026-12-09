@@ -23,6 +23,9 @@ CLAUDE_BRIDGE_CONFIG = Path(".pi/agent/claude-bridge.json")
 COMPUTER_USE_CONFIG = Path(".pi/agent/extensions/pi-computer-use.json")
 # The cc-safety-net plugin `agy plugin install` puts in Antigravity's personal plugin folder.
 AGY_SAFETY_NET_PLUGIN = Path(".gemini/config/plugins/cc-safety-net")
+# The plugin manifest on the upstream branch cc-safety-net's installer fetches; the installer tests point the variable at a fixture.
+AGY_PLUGIN_MANIFEST_URL = "https://raw.githubusercontent.com/kenryu42/cc-safety-net/plugin/.antigravity-plugin/plugin.json"
+AGY_PLUGIN_MANIFEST_URL_VARIABLE = "PI_AGY_PLUGIN_MANIFEST_URL"
 TTT_PREFIX = Path(".local/share/weihung-agent-root/team-toon-tack")
 # pi-skills ships bare skill directories without a pi manifest; its README installs it as a clone under the skills root.
 PI_SKILLS_GIT = os.environ.get("PI_SKILLS_GIT", "https://github.com/badlogic/pi-skills.git")

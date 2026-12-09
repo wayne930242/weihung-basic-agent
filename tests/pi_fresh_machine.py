@@ -104,6 +104,9 @@ esac
     # where `agy plugin install` would.
     npx_calls = base / "npx-calls.log"
     write(bin_dir / "agy", "#!/bin/sh\nexit 0\n", True)
+    # The upstream plugin branch's manifest, read before the installer runs; a file fixture keeps the test offline.
+    upstream_manifest = base / "upstream-plugin.json"
+    write(upstream_manifest, json.dumps({"name": "cc-safety-net", "version": SAFETY_NET.split("@")[1]}))
     write(bin_dir / "npx", f"""#!/bin/sh
 echo "$@" >> '{npx_calls}'
 plugin="$HOME/.gemini/config/plugins/cc-safety-net"
@@ -114,7 +117,7 @@ case "$*" in
 esac
 """, True)
     env = {**{key: value for key, value in os.environ.items() if key != "npm_config_allow_git"}, "HOME": str(home), "PATH": f"{bin_dir}:{os.environ['PATH']}",
-           "WEIHUNG_OVERLAY": str(overlay),
+           "WEIHUNG_OVERLAY": str(overlay), "PI_AGY_PLUGIN_MANIFEST_URL": upstream_manifest.as_uri(),
            "TEST_TTT_FIXTURE": str(fixture), "PI_SKILLS_GIT": str(pi_skills), "TEST_NPM_CALLS": str(npm_calls), **make_pin(base)}
     agent = home / ".pi/agent"
 
@@ -182,4 +185,14 @@ esac
         assert "herdr_web_ui_preinstalled" not in json.loads(marker.read_text())
         run("uninstall.sh", home, env)
         herdr_plugins.unlink(missing_ok=True)
+
+    # pi-pins.py auto runs this same install: an upstream plugin ahead of the pin, or an unreachable one, skips the installer
+    # with one warning and the install still succeeds.
+    write(upstream_manifest, json.dumps({"name": "cc-safety-net", "version": "99.0.0"}))
+    for url, expected in ((upstream_manifest.as_uri(), "99.0.0"), ((base / "offline.json").as_uri(), "could not read")):
+        logged = len(npx_calls.read_text().splitlines())
+        result = run("install.sh", home, {**env, "PI_AGY_PLUGIN_MANIFEST_URL": url})
+        assert expected in result.stderr and "no guard" in result.stderr, result.stderr
+        assert len(npx_calls.read_text().splitlines()) == logged, npx_calls.read_text()
+        run("uninstall.sh", home, env)
     print("pi fresh machine: pass")

@@ -4,12 +4,16 @@ Only the default profile installs it: the unattended profile drops cc-safety-net
 it takes the plugin back out.
 
 The cc-safety-net pin selects the installer that runs (`npx -y cc-safety-net@<pin> install --agy-cli`). That installer runs
-`agy plugin install` on the upstream `plugin` branch, whatever it holds at the time, so the step then reads the installed plugin's
-version and fails when it is not the pin's: a plugin this install added goes back out, one the user had stays.
+`agy plugin install` on the upstream `plugin` branch, whatever it holds at the time, so the step first reads that branch's
+plugin version. Only when it equals the pin does the installer run; otherwise, or when the branch cannot be read, the step keeps
+whatever plugin is installed and warns. Nothing here fails the install: a newer upstream plugin, a network outage or a failing
+installer must never stop `install.sh`, take the guard away, or make `pi-pins.py auto` reject a pin.
 """
 
 import json
+import os
 import re
+import subprocess
 import shutil
 import sys
 from pathlib import Path
@@ -17,7 +21,7 @@ from pathlib import Path
 from . import external, unattended
 from .context import Context
 from .packages import package_id, package_source
-from .paths import AGY_SAFETY_NET_PLUGIN
+from .paths import AGY_PLUGIN_MANIFEST_URL, AGY_PLUGIN_MANIFEST_URL_VARIABLE, AGY_SAFETY_NET_PLUGIN
 from .pins import PACKAGES
 
 AGY = "agy"
@@ -92,6 +96,20 @@ def restore_legacy_hook(ctx: Context) -> None:
         print(f"{path} changed since install; the legacy cc-safety-net hook it held before stays out.", file=sys.stderr)
 
 
+def upstream_plugin_version(home: Path) -> str | None:
+    """The version the upstream plugin branch would install now, or None when it cannot be read."""
+    url = os.environ.get(AGY_PLUGIN_MANIFEST_URL_VARIABLE, AGY_PLUGIN_MANIFEST_URL)
+    try:
+        version = json.loads(external.capture(["curl", "-fsSL", "--max-time", "10", url], home)).get("version")
+    except (ValueError, AttributeError, OSError):
+        return None
+    return version if isinstance(version, str) else None
+
+
+def warn(message: str) -> None:
+    print(f"cc-safety-net for Antigravity CLI: {message}", file=sys.stderr)
+
+
 def safety_net_spec() -> str:
     """The npm spec of the pinned pi package, so the agy plugin's installer runs the same release."""
     [source] = [package_source(entry) for entry in PACKAGES if package_id(entry, Path()) == SAFETY_NET_ID]
@@ -108,24 +126,29 @@ def apply_safety_net(ctx: Context) -> None:
     if unattended.is_unattended(ctx.profile):
         restore_safety_net(ctx)
         return
+    spec = safety_net_spec()
+    pinned = spec.rsplit("@", 1)[1]
+    upstream = upstream_plugin_version(ctx.home)
+    if upstream != pinned:
+        installed = installed_plugin_version(ctx.home)
+        branch = f"the upstream plugin branch is at {upstream}" if upstream else "could not read the upstream plugin branch's version"
+        kept = (f"kept the installed plugin {installed}" if installed else "agy has no guard until the pin and the plugin match")
+        warn(f"skipped the installer: {branch}, the pin is {pinned}; {kept}.")
+        return
     note_created_dirs(ctx)
     if SAFETY_NET_PREINSTALLED not in ctx.state:
         ctx.state[SAFETY_NET_PREINSTALLED] = (ctx.home / AGY_SAFETY_NET_PLUGIN).is_dir()
         ctx.save()
-    spec = safety_net_spec()
     hooks_before = read_text(ctx.home / HOOKS)
-    external.run(["npx", "-y", spec, "install", "--agy-cli"], ctx.home)
+    try:
+        external.run(["npx", "-y", spec, "install", "--agy-cli"], ctx.home)
+    except (subprocess.CalledProcessError, OSError) as error:
+        warn(f"the installer failed ({error}); kept what was installed.")
+        return
     record_legacy_hook(ctx, hooks_before)
-    pinned = spec.rsplit("@", 1)[1]
-    found = installed_plugin_version(ctx.home)
-    if found != pinned:
-        added = not ctx.state[SAFETY_NET_PREINSTALLED]
-        if added:
-            restore_safety_net(ctx)
-        raise ValueError(f"the cc-safety-net plugin agy installed is {found or 'unreadable'}, not the pinned {pinned}: its installer "
-                         "takes the plugin from the upstream plugin branch. "
-                         + ("This install took it back out" if added else "It was there before this install, so it stays")
-                         + "; bump the npm:cc-safety-net pin to the plugin's release and rerun.")
+    if (found := installed_plugin_version(ctx.home)) != pinned:
+        # The branch moved between the check and the install; the next run with a matching pin settles it.
+        warn(f"the plugin agy installed is {found or 'unreadable'}, not the pinned {pinned}; kept it.")
 
 
 def restore_safety_net(ctx: Context) -> None:
@@ -133,7 +156,12 @@ def restore_safety_net(ctx: Context) -> None:
     if ctx.skip_external or SAFETY_NET_PREINSTALLED not in ctx.state or not on_path():
         return
     if not ctx.state[SAFETY_NET_PREINSTALLED]:
-        external.run(["npx", "-y", safety_net_spec(), "uninstall", "--agy-cli"], ctx.home)
+        try:
+            external.run(["npx", "-y", safety_net_spec(), "uninstall", "--agy-cli"], ctx.home)
+        except (subprocess.CalledProcessError, OSError) as error:
+            # The record stays, so the next install or uninstall tries again.
+            warn(f"the uninstaller failed ({error}); left the plugin in place.")
+            return
         # The legacy hook guarded agy before the plugin did; with the plugin gone it comes back.
         restore_legacy_hook(ctx)
     ctx.state.pop(PREVIOUS_HOOKS, None)

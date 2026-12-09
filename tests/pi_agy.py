@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -70,38 +71,87 @@ class SafetyNetTests(unittest.TestCase):
             self.assertEqual(json.loads((home / HOOKS).read_text()), legacy)
             self.assertFalse([key for key in state if "hooks" in key], state)
 
+    # The version the upstream plugin branch reports before install; None when it cannot be read (offline).
+    upstream: str | None = "pin"
+    # Set to make the fake installer fail, as npx does when the registry is unreachable.
+    installer_fails = False
+
     def run_step(self, home: Path, action, state: dict, *, on_path: bool = True, skip_external: bool = False,
                  profile: str = "default") -> list[list[str]]:
         calls: list[list[str]] = []
         ctx = Context(home, state, skip_external=skip_external, profile=profile)
-        with mock.patch.object(external, "run", self.fake_installer(home, calls)), \
-                mock.patch.object(agy, "on_path", lambda: on_path):
+        installer = self.fake_installer(home, calls)
+
+        def run(args: list[str], _home: Path) -> None:
+            installer(args, _home)
+            if self.installer_fails:
+                raise subprocess.CalledProcessError(1, args)
+
+        upstream = pinned_safety_net().split("@")[1] if self.upstream == "pin" else self.upstream
+        self.stderr = io.StringIO()
+        with mock.patch.object(external, "run", run), mock.patch.object(agy, "on_path", lambda: on_path), \
+                mock.patch.object(agy, "upstream_plugin_version", lambda _home: upstream), contextlib.redirect_stderr(self.stderr):
             action(ctx)
         return calls
 
-    def test_a_plugin_other_than_the_pin_fails_the_step_and_goes_back_out(self):
-        spec = pinned_safety_net()
-        self.plugin_version = "9.9.9"
-        with tempfile.TemporaryDirectory() as directory:
-            home, state = Path(directory), {}
-            with self.assertRaisesRegex(ValueError, "9.9.9"):
-                self.run_step(home, agy.apply_safety_net, state)
-            self.assertFalse((home / PLUGIN).exists())
-            self.assertNotIn("agy_safety_net_preinstalled", state)
-            calls: list[list[str]] = []
-            with mock.patch.object(external, "run", self.fake_installer(home, calls)), mock.patch.object(agy, "on_path", lambda: True):
-                with self.assertRaises(ValueError):
-                    agy.apply_safety_net(Context(home, state))
-            self.assertEqual(calls, [["npx", "-y", spec, "install", "--agy-cli"], ["npx", "-y", spec, "uninstall", "--agy-cli"]])
+    def install_users_plugin(self, home: Path, version: str) -> None:
+        manifest = home / PLUGIN / ".antigravity-plugin/plugin.json"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({"name": "cc-safety-net", "version": version}))
 
-    def test_a_users_plugin_at_another_version_fails_the_step_and_stays(self):
+    def test_an_upstream_plugin_ahead_of_the_pin_skips_the_installer_and_keeps_the_plugin(self):
+        pinned = pinned_safety_net().split("@")[1]
+        self.upstream = "9.9.9"
+        with tempfile.TemporaryDirectory() as directory:
+            home, state = Path(directory), {}
+            self.install_users_plugin(home, pinned)
+            self.assertEqual(self.run_step(home, agy.apply_safety_net, state), [])
+            self.assertEqual(state, {})
+            self.assertTrue((home / PLUGIN).is_dir(), "the installed plugin stays")
+            warning = self.stderr.getvalue()
+            self.assertEqual(len(warning.strip().splitlines()), 1, warning)
+            self.assertIn("9.9.9", warning)
+            self.assertIn(pinned, warning)
+
+    def test_without_an_installed_plugin_the_skip_says_agy_has_no_guard(self):
+        self.upstream = "9.9.9"
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(self.run_step(Path(directory), agy.apply_safety_net, {}), [])
+            self.assertIn("no guard", self.stderr.getvalue())
+
+    def test_an_unreachable_upstream_skips_the_installer_and_keeps_the_plugin(self):
+        self.upstream = None
+        with tempfile.TemporaryDirectory() as directory:
+            home, state = Path(directory), {}
+            self.install_users_plugin(home, "2.0.0")
+            self.assertEqual(self.run_step(home, agy.apply_safety_net, state), [])
+            self.assertTrue((home / PLUGIN).is_dir())
+            self.assertIn("could not read", self.stderr.getvalue())
+
+    def test_a_plugin_that_lands_off_the_pin_only_warns(self):
         self.plugin_version = "9.9.9"
         with tempfile.TemporaryDirectory() as directory:
             home, state = Path(directory), {}
-            (home / PLUGIN).mkdir(parents=True)
-            with self.assertRaisesRegex(ValueError, "9.9.9"):
-                self.run_step(home, agy.apply_safety_net, state)
-            self.assertTrue((home / PLUGIN / ".antigravity-plugin/plugin.json").exists())
+            self.assertEqual(len(self.run_step(home, agy.apply_safety_net, state)), 1)
+            self.assertTrue((home / PLUGIN).is_dir(), "the guard stays")
+            self.assertIs(state["agy_safety_net_preinstalled"], False)
+            self.assertIn("9.9.9", self.stderr.getvalue())
+
+    def test_a_failing_installer_warns_and_the_install_goes_on(self):
+        self.installer_fails = True
+        with tempfile.TemporaryDirectory() as directory:
+            home, state = Path(directory), {}
+            self.run_step(home, agy.apply_safety_net, state)
+            self.assertIn("cc-safety-net", self.stderr.getvalue())
+            # An uninstall whose installer fails also reports and goes on.
+            self.run_step(home, agy.restore_safety_net, {"agy_safety_net_preinstalled": False})
+
+    def test_the_whole_install_finishes_whatever_the_upstream_plugin_says(self):
+        # pi-pins.py auto installs with `bash scripts/install.sh`; this step must never fail it (tests/pi_fresh_machine.py runs that path).
+        for upstream in ("9.9.9", None, "pin"):
+            with self.subTest(upstream=upstream), tempfile.TemporaryDirectory() as directory:
+                self.upstream, self.plugin_version = upstream, "9.9.9"
+                self.run_step(Path(directory), agy.apply_safety_net, {})
 
     def test_install_adds_the_pinned_plugin_and_uninstall_removes_it(self):
         spec = pinned_safety_net()
