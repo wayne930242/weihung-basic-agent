@@ -28,6 +28,32 @@ def on_path() -> bool:
     return shutil.which(AGY) is not None
 
 
+# Folders an install may create under a home without Antigravity's; uninstall removes the ones it created once they are empty.
+CREATED_DIRS = (Path(".gemini"), Path(".gemini/config"), Path(".gemini/config/plugins"))
+CREATED_DIRS_KEY = "agy_created_dirs"
+
+
+def note_created_dirs(ctx: Context) -> None:
+    """Record, before a write, which of Antigravity's folders do not exist yet."""
+    created = ctx.state.setdefault(CREATED_DIRS_KEY, [])
+    created.extend(str(path) for path in CREATED_DIRS if not (ctx.home / path).exists() and str(path) not in created)
+    ctx.save()
+
+
+def remove_created_dirs(ctx: Context) -> None:
+    """Remove the folders install created, deepest first, while they are empty."""
+    created = ctx.state.get(CREATED_DIRS_KEY, [])
+    for name in sorted(created, key=len, reverse=True):
+        path = ctx.home / name
+        if path.is_dir() and not path.is_symlink() and not any(path.iterdir()):
+            path.rmdir()
+        if not path.exists():
+            created.remove(name)
+    if not created:
+        ctx.state.pop(CREATED_DIRS_KEY, None)
+    ctx.save()
+
+
 def installed_plugin_version(home: Path) -> str | None:
     try:
         return json.loads((home / AGY_SAFETY_NET_PLUGIN / ".antigravity-plugin/plugin.json").read_text()).get("version")
@@ -51,6 +77,7 @@ def apply_safety_net(ctx: Context) -> None:
     if unattended.is_unattended(ctx.profile):
         restore_safety_net(ctx)
         return
+    note_created_dirs(ctx)
     if SAFETY_NET_PREINSTALLED not in ctx.state:
         ctx.state[SAFETY_NET_PREINSTALLED] = (ctx.home / AGY_SAFETY_NET_PLUGIN).is_dir()
         ctx.save()
@@ -75,4 +102,4 @@ def restore_safety_net(ctx: Context) -> None:
     if not ctx.state[SAFETY_NET_PREINSTALLED]:
         external.run(["npx", "-y", safety_net_spec(), "uninstall", "--agy-cli"], ctx.home)
     ctx.state.pop(SAFETY_NET_PREINSTALLED)
-    ctx.save()
+    remove_created_dirs(ctx)

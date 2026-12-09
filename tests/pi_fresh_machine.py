@@ -151,6 +151,7 @@ esac
     # Uninstall removes the plugins install added.
     run("uninstall.sh", home, env)
     assert npx_calls.read_text().splitlines()[-1] == f"-y {SAFETY_NET} uninstall --agy-cli", npx_calls.read_text()
+    assert not (home / ".gemini").exists(), sorted(str(path) for path in (home / ".gemini").rglob("*"))
     assert not any(plugin_id in herdr_plugins.read_text() for plugin_id, _, _ in HERDR_PLUGINS)
     run("install.sh", home, env)
 

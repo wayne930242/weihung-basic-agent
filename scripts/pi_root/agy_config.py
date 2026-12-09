@@ -8,13 +8,15 @@ prompt override, nothing inside agy, and never its login or tokens.
 - skills.json: a discovery manifest naming ~/.agents/skills and anchorloop's skills, scanned one level deep like
   ~/.gemini/config/skills/. The CLI-only folders ~/.gemini/skills and ~/.gemini/antigravity-cli/skills stay untouched:
   a skill there would override ours of the same name.
-- mcp_config.json: the servers of ~/.pi/agent/mcp-adapter.json in agy's format, merged beside the user's own. A server whose
-  credential pi resolves at runtime (an env reference, a bearer token or its store, a header command, headers) is left out,
-  so no secret is copied into a second file.
+- mcp_config.json: the servers of ~/.pi/agent/mcp-adapter.json in agy's format, merged beside the user's own. A server that
+  takes a credential is left out, whether pi resolves it at runtime (an env reference or `!command`, a bearer token or its
+  store, a header command, headers) or it is written literally (see agy_server), so no secret is copied into a second file.
 
 The two generated files are recorded like every ported resource: a reinstall replaces them, and a hand edit stops the
-install until --force backs it up. Servers are recorded one by one, as the overlay's servers in mcp-adapter.json are.
-Only the default profile writes them, on a machine with agy on PATH.
+install until --force backs it up. Servers are recorded one by one, as the overlay's servers in mcp-adapter.json are: a
+hand-edited server also stops the install, and --force replaces it without a backup; uninstall gives back the value each
+server had before the first install. Only the default profile writes them, on a machine with agy on PATH; uninstall removes
+the ~/.gemini folders install created once they are empty.
 """
 
 import json
@@ -215,15 +217,20 @@ def apply(ctx: Context) -> None:
     rules = rules_text(ctx.profile)
     if len(rules.encode()) > RULE_FILE_LIMIT:
         raise ValueError(f"the generated {RULES} is {len(rules.encode())} bytes; agy truncates a rules file past {RULE_FILE_LIMIT}")
+    agy.note_created_dirs(ctx)
     resources.managed_resource(ctx.home, ctx.state, ctx.home / RULES, rules.encode(), ctx.force)
     resources.managed_resource(ctx.home, ctx.state, ctx.home / SKILLS_MANIFEST, skills_manifest(ctx).encode(), ctx.force)
     merge_servers(ctx, agy_servers(ctx))
 
 
 def restore(ctx: Context) -> None:
-    merge_servers(ctx, {})
+    try:
+        merge_servers(ctx, {})
+    except ValueError as error:
+        # An unreadable file keeps its servers; the rest of the uninstall goes on.
+        print(f"{error}; left its servers in place.", file=sys.stderr)
     records = ctx.state.get("ported_resources", {})
     for key in (str(SKILLS_MANIFEST), str(RULES)):
         if record := records.pop(key, None):
             resources.restore_resource(ctx.home, key, record)
-    ctx.save()
+    agy.remove_created_dirs(ctx)

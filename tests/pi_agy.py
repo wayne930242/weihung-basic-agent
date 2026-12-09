@@ -1,5 +1,7 @@
 """Antigravity CLI (agy): the cc-safety-net plugin and the configuration that wires agy to this agent system."""
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -290,6 +292,29 @@ class AgyConfigTests(unittest.TestCase):
         self.assertFalse((self.config / "AGENTS.md").exists())
         self.assertFalse((self.config / "skills.json").exists())
         self.assertFalse(self.read("mcp_config.json") if (self.config / "mcp_config.json").exists() else {})
+
+    def test_uninstall_removes_the_folders_install_created_and_keeps_existing_ones(self):
+        ctx = self.context()
+        self.run_step(agy_config.apply, ctx)
+        self.run_step(agy_config.restore, ctx)
+        self.assertFalse((self.home / ".gemini").exists())
+        self.config.mkdir(parents=True)
+        ctx = self.context()
+        self.run_step(agy_config.apply, ctx)
+        self.run_step(agy_config.restore, ctx)
+        self.assertTrue(self.config.is_dir())
+
+    def test_a_corrupt_mcp_config_does_not_stop_the_rest_of_uninstall(self):
+        ctx = self.context()
+        self.run_step(agy_config.apply, ctx)
+        (self.config / "mcp_config.json").write_text("{")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.run_step(agy_config.restore, ctx)
+        self.assertIn("mcp_config.json", stderr.getvalue())
+        self.assertFalse((self.config / "AGENTS.md").exists())
+        self.assertFalse((self.config / "skills.json").exists())
+        self.assertEqual((self.config / "mcp_config.json").read_text(), "{")
 
     def test_switching_to_unattended_takes_the_files_out_even_without_agy(self):
         state = {"anchorloop": "npm:pi-anchorloop@3.12.0"}
