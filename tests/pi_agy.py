@@ -83,9 +83,10 @@ class SafetyNetTests(unittest.TestCase):
         installer = self.fake_installer(home, calls)
 
         def run(args: list[str], _home: Path) -> None:
-            installer(args, _home)
             if self.installer_fails:
+                calls.append(args)
                 raise subprocess.CalledProcessError(1, args)
+            installer(args, _home)
 
         upstream = pinned_safety_net().split("@")[1] if self.upstream == "pin" else self.upstream
         self.stderr = io.StringIO()
@@ -140,11 +141,30 @@ class SafetyNetTests(unittest.TestCase):
     def test_a_failing_installer_warns_and_the_install_goes_on(self):
         self.installer_fails = True
         with tempfile.TemporaryDirectory() as directory:
-            home, state = Path(directory), {}
-            self.run_step(home, agy.apply_safety_net, state)
-            self.assertIn("cc-safety-net", self.stderr.getvalue())
-            # An uninstall whose installer fails also reports and goes on.
+            home = Path(directory)
+            self.run_step(home, agy.apply_safety_net, {})
+            self.assertIn("installer failed", self.stderr.getvalue())
+            self.assertIn("agy has no guard", self.stderr.getvalue())
+            self.assertNotIn("kept", self.stderr.getvalue())
+            self.install_users_plugin(home, "2.0.0")
+            self.run_step(home, agy.apply_safety_net, {})
+            self.assertIn("kept the installed plugin 2.0.0", self.stderr.getvalue())
+            self.assertNotIn("no guard", self.stderr.getvalue())
+
+    def test_a_failing_uninstaller_says_how_to_remove_the_plugin_by_hand(self):
+        self.installer_fails = True
+        spec = pinned_safety_net()
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
             self.run_step(home, agy.restore_safety_net, {"agy_safety_net_preinstalled": False})
+            message = self.stderr.getvalue()
+            self.assertIn("left the plugin behind", message)
+            self.assertIn(f"npx {spec} uninstall --agy-cli", message)
+            self.assertNotIn("next run", message)
+            state = {"agy_safety_net_preinstalled": False}
+            self.run_step(home, agy.apply_safety_net, state, profile="unattended")
+            self.assertIn("the next run tries again", self.stderr.getvalue())
+            self.assertIn("agy_safety_net_preinstalled", state, "the record stays for the retry")
 
     def test_the_whole_install_finishes_whatever_the_upstream_plugin_says(self):
         # pi-pins.py auto installs with `bash scripts/install.sh`; this step must never fail it (tests/pi_fresh_machine.py runs that path).

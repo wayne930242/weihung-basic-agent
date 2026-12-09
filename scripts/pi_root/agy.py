@@ -124,7 +124,7 @@ def apply_safety_net(ctx: Context) -> None:
         print("agy is not on PATH; skipped the cc-safety-net plugin for Antigravity CLI.", file=sys.stderr)
         return
     if unattended.is_unattended(ctx.profile):
-        restore_safety_net(ctx)
+        restore_safety_net(ctx, switching=True)
         return
     spec = safety_net_spec()
     pinned = spec.rsplit("@", 1)[1]
@@ -143,7 +143,9 @@ def apply_safety_net(ctx: Context) -> None:
     try:
         external.run(["npx", "-y", spec, "install", "--agy-cli"], ctx.home)
     except (subprocess.CalledProcessError, OSError) as error:
-        warn(f"the installer failed ({error}); kept what was installed.")
+        installed = installed_plugin_version(ctx.home)
+        warn(f"the installer failed ({error}); "
+             + (f"kept the installed plugin {installed}." if installed else "agy has no guard until an install succeeds."))
         return
     record_legacy_hook(ctx, hooks_before)
     if (found := installed_plugin_version(ctx.home)) != pinned:
@@ -151,7 +153,7 @@ def apply_safety_net(ctx: Context) -> None:
         warn(f"the plugin agy installed is {found or 'unreadable'}, not the pinned {pinned}; kept it.")
 
 
-def restore_safety_net(ctx: Context) -> None:
+def restore_safety_net(ctx: Context, *, switching: bool = False) -> None:
     """Uninstall the plugin install added; one the user had before stays. Its uninstaller leaves other hooks.json groups alone."""
     if ctx.skip_external or SAFETY_NET_PREINSTALLED not in ctx.state or not on_path():
         return
@@ -159,8 +161,10 @@ def restore_safety_net(ctx: Context) -> None:
         try:
             external.run(["npx", "-y", safety_net_spec(), "uninstall", "--agy-cli"], ctx.home)
         except (subprocess.CalledProcessError, OSError) as error:
-            # The record stays, so the next install or uninstall tries again.
-            warn(f"the uninstaller failed ({error}); left the plugin in place.")
+            # The plugin is left behind. A switch to the unattended profile keeps the record, so its next run tries again;
+            # an uninstall drops the marker with it, so it names the command that removes the plugin by hand.
+            fix = "the next run tries again" if switching else f"remove it by hand with `npx {safety_net_spec()} uninstall --agy-cli`"
+            warn(f"the uninstaller failed ({error}); left the plugin behind, {fix}.")
             return
         # The legacy hook guarded agy before the plugin did; with the plugin gone it comes back.
         restore_legacy_hook(ctx)
