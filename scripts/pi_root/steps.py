@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
-from . import configs, instructions, overlay_tools, packages, tower_mode, unattended
+from . import agy, configs, instructions, overlay_tools, packages, tower_mode, unattended
 from .context import Context
 from .jsonfile import read_json
 from .paths import MARKER, overlay_root
@@ -34,8 +34,10 @@ STEPS = (
     Step("overlay-claude-settings", configs.apply_overlay_claude_settings, configs.restore_overlay_claude_settings),
     Step("compaction", configs.apply_compaction, configs.restore_compaction),
     Step("tower-mode", tower_mode.apply, tower_mode.restore),
-    # Last to apply and first to restore: pi packages, the tools they need, and the resources ported beside them.
+    # pi packages, the tools they need, and the resources ported beside them.
     Step("packages", packages.apply, packages.restore),
+    # Antigravity CLI, when agy is on PATH; last, so it reads what the steps above settled.
+    Step("agy-safety-net", agy.apply_safety_net, agy.restore_safety_net),
 )
 
 

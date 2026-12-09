@@ -21,6 +21,8 @@ LENS_CONFIG = Path(".pi-lens/config.json")
 OPEN_TUI_CONFIG = Path(".pi/agent/open-tui.json")
 CLAUDE_BRIDGE_CONFIG = Path(".pi/agent/claude-bridge.json")
 COMPUTER_USE_CONFIG = Path(".pi/agent/extensions/pi-computer-use.json")
+# The cc-safety-net plugin `agy plugin install` puts in Antigravity's personal plugin folder.
+AGY_SAFETY_NET_PLUGIN = Path(".gemini/config/plugins/cc-safety-net")
 TTT_PREFIX = Path(".local/share/weihung-agent-root/team-toon-tack")
 # pi-skills ships bare skill directories without a pi manifest; its README installs it as a clone under the skills root.
 PI_SKILLS_GIT = os.environ.get("PI_SKILLS_GIT", "https://github.com/badlogic/pi-skills.git")

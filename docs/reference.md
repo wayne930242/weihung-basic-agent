@@ -35,7 +35,8 @@ The installer is idempotent; re-run it after pulling changes. `bash scripts/unin
 - installs the pi packages below, anchorloop, and this repository as a local pi package, with `npm_config_allow_git=all` on each `pi` call (unless already set), because npm 12 fetches no git dependency by default and pi-straw-boss pins `@nubl/maestro` by git ref;
 - generates `~/.pi/agent/AGENTS.md` from [pi/AGENTS.md.in](pi/AGENTS.md.in);
 - sets UI settings, the subagent host's pane placement and models (`~/.pi/agent/herdr-agents/config.json`, which pi-straw-boss reads), and MCP host-config discovery;
-- ports resources pi cannot install as packages: team-toon-tack, pi-skills, and the pinned statechart skill.
+- ports resources pi cannot install as packages: team-toon-tack, pi-skills, and the pinned statechart skill;
+- when Antigravity CLI (`agy`) is on PATH, under the default profile, runs the pinned cc-safety-net's own installer (`npx -y cc-safety-net@<pin> install --agy-cli`, the version taken from the `npm:cc-safety-net` pin), which runs `agy plugin install` into `~/.gemini/config/plugins/cc-safety-net` and guards `run_command` and `manage_task` input with a PreToolUse hook. Other `~/.gemini/config/hooks.json` groups stay. Uninstall runs `uninstall --agy-cli` only when this install added the plugin; the unattended profile takes it back out.
 
 Every file it writes is recorded in `~/.pi/agent/.weihung-agent-root.json`, so uninstall removes exactly those files and restores the previous settings values.
 
