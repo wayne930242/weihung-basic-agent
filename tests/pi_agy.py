@@ -415,6 +415,20 @@ class AgyConfigTests(unittest.TestCase):
         self.assertFalse((self.config / "AGENTS.md").exists())
         self.assertFalse((self.config / "skills.json").exists())
 
+    def test_the_test_path_without_agy_keeps_the_other_tools_beside_it(self):
+        tools = self.home / "tools"
+        tools.mkdir()
+        for name in ("agy", "python-tool"):
+            (tools / name).write_text("#!/bin/sh\n")
+            (tools / name).chmod(0o755)
+        with mock.patch.dict("os.environ", PATH=f"{tools}:/usr/bin:/bin"):
+            path = path_without_agy()
+        self.assertIsNone(shutil.which("agy", path=path))
+        self.assertTrue(shutil.which("python-tool", path=path))
+        result = subprocess.run(["bash", "-c", f'source "{ROOT}/tests/support/no-agy.sh"; command -v agy || true; command -v python-tool'],
+                                env={**os.environ, "PATH": f"{tools}:/usr/bin:/bin"}, capture_output=True, text=True, check=True)
+        self.assertEqual([Path(line).name for line in result.stdout.split()], ["python-tool"])
+
     def test_install_and_uninstall_succeed_quietly_without_agy(self):
         env = {"PATH": path_without_agy()}
         for script, *options in (("install.sh", "--no-overlay"), ("uninstall.sh",)):
