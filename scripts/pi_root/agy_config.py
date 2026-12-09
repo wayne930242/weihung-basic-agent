@@ -118,7 +118,10 @@ def skills_manifest(ctx: Context) -> str:
 
 # Environment references pi-mcp-adapter interpolates when it starts a server: ${NAME}, ${NAME:-default}, $env:NAME, {env:NAME}.
 ENV_REFERENCE = re.compile(r"\$\{\w+(?::-[^}]*)?\}|\$env:\w+|\{env:\w+\}")
-SECRET_NAME = re.compile(r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|PRIVATE_KEY", re.IGNORECASE)
+# A literal credential in arguments, a URL or an env value; agy's file would be a second copy of it.
+CREDENTIAL_WORD = re.compile(r"token|secret|passw|api[-_]?key|authori[sz]ation|bearer", re.IGNORECASE)
+SECRET_NAME = re.compile(r"token|secret|passw|key(?:$|_)|(?:^|_)pat(?:$|_)|auth|credential|cookie|session|private", re.IGNORECASE)
+URL_USERINFO = re.compile(r"://[^/@\s]+@")
 RUNTIME_CREDENTIALS = ("bearerToken", "bearerTokenEnv", "bearerTokenStore", "requestHeadersCommand", "headers", "oauth")
 
 
@@ -138,6 +141,15 @@ def agy_server(entry: object) -> tuple[dict | None, str]:
         return None, "it references environment variables pi interpolates at runtime"
     if any(SECRET_NAME.search(key) for key in env):
         return None, "its env holds a secret"
+    values = [value for value in env.values() if isinstance(value, str)]
+    if any(value.startswith("!") for value in values):
+        # pi-mcp-adapter runs a `!command` env value and passes its output.
+        return None, "its env runs a command for a secret pi resolves at runtime"
+    if any(CREDENTIAL_WORD.search(text) or URL_USERINFO.search(text) for text in [*values, *map(str, entry.get("args") or [])]):
+        return None, "its arguments or env carry a literal credential"
+    url = entry.get("url")
+    if url and ("?" in url or URL_USERINFO.search(url) or CREDENTIAL_WORD.search(url)):
+        return None, "its url carries a query or user info, which may hold a credential"
     if command := entry.get("command"):
         server = {"command": command, "args": list(entry.get("args") or [])}
         if env:
@@ -145,7 +157,7 @@ def agy_server(entry: object) -> tuple[dict | None, str]:
         if entry.get("cwd"):
             server["cwd"] = entry["cwd"]
         return server, ""
-    if url := entry.get("url"):
+    if url:
         # agy runs its own OAuth for a remote server and keeps the token in its own store.
         return {"serverUrl": url}, ""
     return None, "agy has no transport for it (only command or url)"

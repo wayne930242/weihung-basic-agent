@@ -87,6 +87,22 @@ PI_ADAPTER_SERVERS = {
     "remote-headers": {"url": "https://example.com/other", "headers": {"X-Team": "a"}},
     "muxed": {"socket": "/tmp/mux.sock"},
 }
+# Literal credentials and pi-resolved values outside the fields pi-mcp-adapter names; none may reach agy's file.
+HOSTILE_SERVERS = {
+    "query-url": {"url": "https://example.com/mcp?token=SEKRET"},
+    "plain-query-url": {"url": "https://example.com/mcp?team=a"},
+    "userinfo-url": {"url": "https://user:SEKRET@example.com/mcp"},
+    "token-arg": {"command": "tool", "args": ["--token=SEKRET"]},
+    "auth-arg": {"command": "tool", "args": ["--header", "Authorization: Bearer SEKRET"]},
+    "api-key-arg": {"command": "tool", "args": ["--api-key", "SEKRET"]},
+    "pat-env": {"command": "tool", "env": {"GH_PAT": "SEKRET"}},
+    "auth-env": {"command": "tool", "env": {"AUTH": "SEKRET"}},
+    "stripe-env": {"command": "tool", "env": {"STRIPE_KEY": "SEKRET"}},
+    "dsn-env": {"command": "tool", "env": {"DATABASE_URL": "postgres://app:SEKRET@db/app"}},
+    "word-env": {"command": "tool", "env": {"MODE": "Bearer SEKRET"}},
+    "command-secret-env": {"command": "tool", "env": {"CONFIG": "!op read op://vault/SEKRET"}},
+}
+PI_ADAPTER_SERVERS |= HOSTILE_SERVERS
 AGY_SERVERS = {
     "codebase-memory-mcp": {"command": "/home/u/.local/bin/codebase-memory-mcp", "args": []},
     "blender": {"command": "uvx", "args": ["mcp-for-blender==2.2.1"], "env": {"DISABLE_TELEMETRY": "1"}},
@@ -117,6 +133,15 @@ class AgyConfigTests(unittest.TestCase):
     def read(self, name: str):
         path = self.config / name
         return json.loads(path.read_text()) if name.endswith(".json") else path.read_text()
+
+    def test_no_literal_or_runtime_credential_reaches_agy(self):
+        for name, entry in HOSTILE_SERVERS.items():
+            with self.subTest(name):
+                server, reason = agy_config.agy_server(entry)
+                self.assertIsNone(server, reason)
+                self.assertTrue(reason)
+        self.run_step(agy_config.apply, self.context())
+        self.assertNotIn("SEKRET", (self.config / "mcp_config.json").read_text())
 
     def test_the_rules_keep_the_shared_instructions_and_drop_the_pi_only_ones(self):
         rules = agy_config.rules_text("default")
