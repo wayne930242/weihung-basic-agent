@@ -57,7 +57,7 @@ PACKAGES = [
     "npm:pi-jev-compaction@1.0.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.1.2",
-    "npm:cc-safety-net@2.9.2",
+    "npm:cc-safety-net@2.9.4",
     "npm:pi-codex-image-gen@0.3.2",
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
@@ -96,7 +96,7 @@ HERDR_PLUGINS = (
 PLAYWRITER = "playwriter@0.15.1"
 # The agent-desktop CLI controls desktop apps through the accessibility tree (AX, UIA, AT-SPI). Ref actions are headless
 # by default: no pointer move, no focus change. skills/agent-desktop points agents at the guides the binary carries.
-AGENT_DESKTOP = "agent-desktop@1.4.0"
+AGENT_DESKTOP = "agent-desktop@1.4.1"
 # team-toon-tack: the ttt CLI, the managing-linear-tasks skill and the /ttt-* prompts (resources.py). Pinned like every other
 # package, since an unattended computer runs it in the account that holds a person's Linear key.
 TEAM_TOON_TACK = "team-toon-tack@3.25.0"
