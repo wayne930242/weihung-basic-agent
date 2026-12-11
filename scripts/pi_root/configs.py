@@ -136,7 +136,13 @@ def load_models_override(state: State, path: Path | None, clear: bool) -> Models
     def require_model_id(value: object, key: str) -> None:
         # A model ID can contain slashes (for example an OpenRouter model) or a colon suffix.
         if not isinstance(value, str) or not re.fullmatch(r"[\w.-]+(?:/[^/,\s*?\[\]]+)+", value):
-            raise ValueError(f"models file {path}: {key} must be an exact provider/model ID (no comma lists)")
+            raise ValueError(f"models file {path}: {key} must be an exact provider/model ID (list fallbacks as a JSON array)")
+
+    def require_candidates(candidates: list, key: str) -> None:
+        for index, model in enumerate(candidates):
+            require_model_id(model, f"{key}[{index}]")
+        if len(set(candidates)) != len(candidates):
+            raise ValueError(f"models file {path}: {key} contains duplicate model IDs")
 
     if not isinstance(models, dict) or models.keys() != {"default", "agents", "tasks"}:
         raise ValueError(f"models file {path} must be a JSON object with exactly these keys: default, agents, tasks")
@@ -149,17 +155,27 @@ def load_models_override(state: State, path: Path | None, clear: bool) -> Models
     for role, model in models["agents"].items():
         if role not in shared["agents"]:
             raise ValueError(f"models file {path}: agents.{role} is not a supported role")
-        require_model_id(model, f"agents.{role}")
+        if isinstance(model, list):
+            if not model:
+                raise ValueError(f"models file {path}: agents.{role} must be a model ID or a nonempty array")
+            require_candidates(model, f"agents.{role}")
+        else:
+            require_model_id(model, f"agents.{role}")
     for task, candidates in models["tasks"].items():
         if task not in shared["tasks"]:
             raise ValueError(f"models file {path}: tasks.{task} is not a supported task category")
         if not isinstance(candidates, list) or not candidates:
             raise ValueError(f"models file {path}: tasks.{task} must be a nonempty array")
-        for index, model in enumerate(candidates):
-            require_model_id(model, f"tasks.{task}[{index}]")
-        if len(set(candidates)) != len(candidates):
-            raise ValueError(f"models file {path}: tasks.{task} contains duplicate model IDs")
+        require_candidates(candidates, f"tasks.{task}")
     return ModelsOverride(path, models)
+
+
+def host_models(models: dict) -> dict:
+    """The models object as the subagent host reads it: a role's fallback array becomes its ordered comma-separated list."""
+    written = deepcopy(models)
+    written["agents"] = {role: ", ".join(model) if isinstance(model, list) else model
+                         for role, model in models.get("agents", {}).items()}
+    return written
 
 
 def apply_herdr_models(ctx: Context) -> None:
@@ -169,7 +185,7 @@ def apply_herdr_models(ctx: Context) -> None:
     config = read_json(ctx.herdr_config_path)
     override = ctx.models_override
     source = override.path if override else models_source(ctx)
-    desired = override.models if override else read_json(source)
+    desired = host_models(override.models if override else read_json(source))
     current = config.get("models")
     edited = current not in (None, desired, state.get("installed_herdr_models"))
     if edited and not ctx.force:

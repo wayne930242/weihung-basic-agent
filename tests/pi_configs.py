@@ -216,6 +216,22 @@ class HerdrModelsTests(unittest.TestCase):
             run_script("install.sh", home, "--skip-external", "--force")
             self.assertEqual(json.loads(config.read_text())["models"], updated, "a refused clear keeps the remembered path")
 
+    def test_a_role_fallback_array_is_written_as_the_hosts_ordered_list(self) -> None:
+        # weihung-basic-agent#6: the subagent host reads models.agents.<role> as an ordered comma-separated fallback list.
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            config = home / ".pi/agent/herdr-agents/config.json"
+            source = home / "host models.json"
+            fallback = deepcopy(self.host_models)
+            fallback["agents"]["scout"] = ["openai-codex/gpt-6.2-sol", "claude-bridge/claude-sonnet-5-5"]
+            source.write_text(json.dumps(fallback))
+            run_script("install.sh", home, "--skip-external", "--models-file", str(source))
+            written = json.loads(config.read_text())["models"]
+            self.assertEqual(written["agents"]["scout"], "openai-codex/gpt-6.2-sol, claude-bridge/claude-sonnet-5-5")
+            self.assertEqual(written["agents"]["worker"], self.host_models["agents"]["worker"], "a single ID stays as it is")
+            run_script("install.sh", home, "--skip-external")
+            self.assertEqual(json.loads(config.read_text())["models"], written, "a rerun does not read the joined list as a hand edit")
+
     def test_models_file_switch_clear_and_restore(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -259,6 +275,9 @@ class HerdrModelsTests(unittest.TestCase):
             (json.dumps({**self.host_models, "agents": []}), "agents must be an object"),
             (json.dumps({**self.host_models, "agents": {"workr": "user/model"}}), "agents.workr is not a supported role"),
             (json.dumps({**self.host_models, "agents": {"worker": "user/one,user/two"}}), "agents.worker must be an exact provider/model ID"),
+            (json.dumps({**self.host_models, "agents": {"worker": []}}), "agents.worker must be a model ID or a nonempty array"),
+            (json.dumps({**self.host_models, "agents": {"worker": ["user/one", "user/*"]}}), "agents.worker[1] must be an exact provider/model ID"),
+            (json.dumps({**self.host_models, "agents": {"worker": ["user/one", "user/one"]}}), "agents.worker contains duplicate model IDs"),
             (json.dumps({**self.host_models, "tasks": {"coding": "user/model"}}), "tasks.coding must be a nonempty array"),
             (json.dumps({**self.host_models, "tasks": {"coding": []}}), "tasks.coding must be a nonempty array"),
             (json.dumps({**self.host_models, "tasks": {"coding": ["user/*"]}}), "tasks.coding[0] must be an exact provider/model ID"),

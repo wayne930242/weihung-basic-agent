@@ -142,10 +142,18 @@ The two generated files are tracked by hash: a reinstall replaces them, a hand e
 
 The installer writes the `models` object in `~/.pi/agent/herdr-agents/config.json`, which pi-straw-boss's subagent host reads (the path predates the host change), from [pi/herdr-agents-models.json](../pi/herdr-agents-models.json) by default, or from [pi/herdr-agents-models.unattended.json](../pi/herdr-agents-models.unattended.json) for the unattended profile.
 To set routing for one host, copy the profile's models file, edit the copy, and run `bash scripts/install.sh --models-file PATH`.
-The file replaces the whole `models` object: `default` is a single model ID, `agents` maps role names to single model IDs, and `tasks` maps task categories to nonempty arrays of model IDs in preference order.
+The file replaces the whole `models` object: `default` is a single model ID, `agents` maps each role name to one model ID or a nonempty array of model IDs in preference order, and `tasks` maps task categories to nonempty arrays of model IDs in preference order.
 Use the role names and task categories from the shared file.
-List each candidate only once per category.
+List each candidate only once per role or category.
 Use exact `provider/model-id` strings, with one ID per string.
+
+The installer writes a role's array as the ordered comma-separated list the subagent host reads, so `"scout": ["openai-codex/gpt-6.2-sol", "claude-bridge/claude-sonnet-5-5"]` becomes `"openai-codex/gpt-6.2-sol, claude-bridge/claude-sonnet-5-5"`.
+The host (pi-straw-boss 0.163.0 on `@weihung1017/maestro` 0.5.4) limits these lists:
+
+- It tries the next candidate only after a launch failure or a provider or agent error. A completed result, a rejected `accept` check, or a cancelled run keeps its model, and a persistent specialist does not advance after an error.
+- A worktree launch of a role with a list fails ("Model fallbacks are not supported for worktree subagents"), so keep `worker` on one model or pass `model` for worktree launches.
+- Every candidate must be a model the host is signed in to; an unknown or unauthenticated entry fails the launch before the first candidate runs. `tasks` lists skip such entries; role lists do not.
+- A list cannot mix `agy/<model>` (Antigravity) candidates with Pi `provider/model-id` candidates.
 
 The installer records the absolute path and re-reads the file on each install, including scheduled runs with no flags.
 If the remembered file is missing or invalid, fix it, pass a new `--models-file PATH`, or run `bash scripts/install.sh --no-models-file` to return to the selected profile's shared models.
