@@ -2,7 +2,7 @@
 
 BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@deecd23be404de4c45bf6a469ef5e69fab5880f7"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
-CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.2"
+CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.3"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
 PINNED_GIT = {
     BRIDGE_SOURCE: ("git:github.com/wayne930242/pi-claude-bridge@",),
@@ -62,7 +62,7 @@ PACKAGES = [
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
     # show_doc: documents in the browser, answers back as messages; it replaced pi-herdr-doc-review (same tool name).
-    "npm:pi-better-show@0.10.5",
+    "npm:pi-better-show@0.10.6",
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json.
