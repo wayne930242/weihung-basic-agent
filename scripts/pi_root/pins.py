@@ -1,7 +1,7 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
 BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@deecd23be404de4c45bf6a469ef5e69fab5880f7"
-QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.5.0"
+QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
 CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.2"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
 PINNED_GIT = {
@@ -57,7 +57,7 @@ PACKAGES = [
     "npm:pi-jev-compaction@1.0.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.1.2",
-    "npm:cc-safety-net@2.9.4",
+    "npm:cc-safety-net@2.9.6",
     "npm:pi-codex-image-gen@0.3.3",
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
