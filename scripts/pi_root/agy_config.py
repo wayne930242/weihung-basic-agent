@@ -49,7 +49,6 @@ RULE_FILE_LIMIT = 24_000
 # pi wording with an agy counterpart, applied before the filter below; tests/pi_agy.py checks each still matches the template.
 REPLACEMENTS = (
     ("# Pi user instructions", "# User instructions"),
-    ("Run anchorloop: anchor before the first change; track progress in `todo`.", "Run anchorloop: anchor before the first change."),
     ("Group all user questions in `ask_user_question`, not chat; give needed explanations visibly before asking, not in thinking.",
      "Ask all user questions together in one message, with needed explanations given visibly before asking, not in thinking."),
     ("Start processes that outlive the command (servers, watchers) with `MonitorCreate`, never bash `&` or `nohup`. "

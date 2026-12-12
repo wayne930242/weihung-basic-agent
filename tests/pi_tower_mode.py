@@ -78,6 +78,14 @@ class TowerModeRuleTests(unittest.TestCase):
 
 
 class CapacityRuleTests(unittest.TestCase):
+    def test_visual_gate_reports_findings_without_accepting_for_the_person(self):
+        text = (ROOT / "pi/AGENTS.unattended.md.in").read_text()
+        self.assertIn("`visual-tester` on the gated head", text)
+        self.assertIn("acceptance belongs to the person", text)
+        self.assertIn("A P0 or P1 goes back to its ticket's worker", text)
+        self.assertNotIn("under `Acceptance`", text)
+        self.assertNotIn("無 P0/P1 就代驗收交車", text)
+
     def test_the_unattended_rule_weighs_tickets_and_batches_trains(self):
         text = (ROOT / "pi/AGENTS.unattended.md.in").read_text()
         self.assertIn("`metadata.points`", text)
