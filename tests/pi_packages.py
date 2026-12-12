@@ -18,7 +18,7 @@ from support.statechart import make_pin
 os.environ["PATH"] = path_without_agy()
 
 
-ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.14.0"
+ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.15.0"
 ANCHORLOOP_ENTRY = {"source": ANCHORLOOP_SOURCE, "extensions": ["-pi/ttsr.ts"]}
 
 
