@@ -24,7 +24,7 @@ The user is gone until morning: finish the last round on your own, then put the 
 
 ## Waking up
 
-1. **If auto mode is on**, tell the user to type `/boss auto off` themselves; add the command’s return list (parked waits, what was refused, what towers decided) to the morning list.
+1. **If auto mode is on**, tell the user to type `/boss auto off` themselves; add the command's return list (parked waits, what was refused, what towers decided) to the morning list.
 2. **Wake the other sessions** with the same broadcast: the user is back, so resume interrupted work through the `anchorloop` pickup playbook, recheck monitors and services the sleep paused (`MonitorList`, `LoopList`; event loops and monitors do not survive a session recovery, so recreate every watch step 4 logged that is gone and still needed), and bring held decisions to the user.
 3. **Present the morning list** from the daily log: what landed, what is left over, and what needs the user. List any system dialog found at step 7 first.
 4. **Hand over cleanup** the tools refused (worktrees, panes, processes) as one command through `robot_hand`, after confirming each target is pushed or no longer needed.
