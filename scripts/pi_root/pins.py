@@ -49,8 +49,8 @@ PACKAGES = [
     "npm:pi-mcp-adapter@7.0.1",
     "npm:pi-intercom@0.19.0",
     "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
-    # todo and /todos with a public ledger contract (todo/v1 entries, todo:changed, todo:guard) that Straw Boss and anchorloop read.
-    "npm:pi-todo-ledger@0.17.0",
+    # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
+    "npm:pi-todo-ledger@0.18.0",
     THEME_PACKAGE,
     "npm:pi-open-tui@0.4.10",
     QUOTAS_SOURCE,
@@ -66,12 +66,12 @@ PACKAGES = [
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json.
-    "npm:pi-straw-boss@0.167.0",
+    "npm:pi-straw-boss@0.168.0",
     "npm:@pify/memory@0.14.1",
     "npm:pi-loop-monitor@0.2.8",
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
-    "npm:pi-evals@0.13.1",
+    "npm:pi-evals@0.14.0",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.7.0",
     "npm:@narumitw/pi-goal@0.56.0",
@@ -128,4 +128,4 @@ UNATTENDED_DROPS = (
 # agent-desktop needs a desktop session, which the box's agents never drive.
 UNATTENDED_DROPPED_SKILLS = ("agent-desktop", "going-to-sleep", "recording-with-obs", "statechart")
 # anchorloop, the workflow skills and extensions; PI_ANCHORLOOP_ROOT swaps in a checkout for testing.
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.15.0"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.15.1"
