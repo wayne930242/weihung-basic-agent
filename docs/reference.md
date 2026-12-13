@@ -89,7 +89,8 @@ Registry packages are pinned to exact versions in [scripts/pi_root/pins.py](scri
 
 [package.json](package.json) registers these extensions:
 
-- [idle-compaction.ts](pi/extensions/idle-compaction.ts): compacts the session once it is idle with more than 300k tokens of context, so compaction never interrupts a running turn. The installer also sets pi's native threshold for the 1M `claude-bridge/claude-opus-5-5` to 500k (`compaction.modelOverrides` with `reserveTokens: 500000`), which only a long running turn reaches.
+- [idle-compaction.ts](../pi/extensions/idle-compaction.ts) checks the active model’s [idle threshold](#automatic-compaction) when a session starts, a run settles, or the model changes.
+  It compacts only when the session is idle, no messages are queued, and the token count exceeds the threshold.
 - [last-reply.ts](pi/extensions/last-reply.ts): shows `last reply MM/DD HH:MM` (local time) in the footer when a run settles, so an idle session tells how long ago the agent last answered; a resumed session takes it from the last assistant message.
 - [playwriter-relay.ts](pi/extensions/playwriter-relay.ts): at session start, starts the Playwriter relay on `127.0.0.1:19988` when it is down and warns when the Chrome extension is not connected, without delaying the session.
 - [quota-resume.ts](pi/extensions/quota-resume.ts): a session that hits a Claude quota limit stays open for resets up to eight days away and continues two minutes after the reset.
@@ -97,6 +98,26 @@ Registry packages are pinned to exact versions in [scripts/pi_root/pins.py](scri
   Without a parseable reset it retries every 30 minutes.
   The status line shows the wait, child sessions hold auto-exit, and Straw Boss receives a pause notice when the wait starts and a resume notice when it ends.
   `/quota-resume` wakes all waiting sessions immediately, for example after switching Claude accounts.
+
+### Automatic compaction
+
+The idle thresholds in [pi/compaction.json](../pi/compaction.json) are local policy.
+During a run, pi checks its native threshold before the next model request.
+For Astra and Sol, the installer follows the [Codex rule][codex-compaction]: 90% of the full context window, or the model’s `autoCompactTokenLimit` if lower.
+
+| Provider/model | Context window | Idle threshold | Native threshold |
+|---|---:|---:|---:|
+| `claude-bridge/claude-opus-5-5` | 1,000,000 | 300,000 | 500,000 |
+| `claude-bridge/claude-sonnet-5-5` | 1,000,000 | 300,000 | 500,000 |
+| `openai-codex/gpt-6.3-astra` | 272,000 | 200,000 | 244,800 |
+| `openai/gpt-6.3-astra` | 272,000 | 200,000 | 244,800 |
+| `openai-codex/gpt-6.2-sol` | 500,000 | 300,000 | 450,000 |
+
+The installer sets each listed model’s `reserveTokens` to the context window minus the native threshold and leaves `keepRecentTokens` unchanged.
+Other models keep the 300,000-token idle threshold and their existing pi settings, including `openai/gpt-6.2-sol`, whose window is 272,000.
+After changing the policy, rerun the installer and reload pi.
+
+[codex-compaction]: https://github.com/openai/codex/blob/main/codex-rs/protocol/src/openai_models.rs
 
 ### Ported resources
 
@@ -107,7 +128,7 @@ Registry packages are pinned to exact versions in [scripts/pi_root/pins.py](scri
 
 | File | Keys |
 |---|---|
-| `~/.pi/agent/settings.json` | `packages`, `theme`, `editorPaddingX`, `collapseChangelog`, `terminal.showTerminalProgress` |
+| `~/.pi/agent/settings.json` | `packages`, `theme`, `editorPaddingX`, `collapseChangelog`, `terminal.showTerminalProgress`, `compaction.modelOverrides[provider/model].reserveTokens` |
 | `~/.pi/agent/herdr-agents/config.json` | [`models`](#models), `panes.mode` (`split`), `panes.direction` (`right`) |
 | `~/.pi/agent/mcp-adapter.json` | `settings.hostConfigDiscovery`, `settings.namespaceProxyTools`, `mcpServers.codebase-memory-mcp` |
 

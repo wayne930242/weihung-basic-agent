@@ -11,13 +11,8 @@ from .context import Context, ModelsOverride, State
 from .jsonfile import read_json, write_json
 from .managed import record_keys, remember_keys, restore_keys, restore_nested, restore_value
 from . import unattended
-from .paths import CLAUDE_BRIDGE_CONFIG, COMPUTER_USE_CONFIG, HERDR_MODELS, HERDR_MODELS_UNATTENDED, LENS_CONFIG, OPEN_TUI_CONFIG, RETIRED_ROLES_DIR, overlay_root
+from .paths import CLAUDE_BRIDGE_CONFIG, COMPUTER_USE_CONFIG, HERDR_MODELS, HERDR_MODELS_UNATTENDED, LENS_CONFIG, OPEN_TUI_CONFIG, RETIRED_ROLES_DIR, ROOT, overlay_root
 
-# pi's native compaction fires at contextWindow - reserveTokens: 500K for the 1M Opus and Sonnet, a
-# ceiling for a long running turn; idle-compaction.ts compacts at 300K between turns.
-OPUS_1M = "claude-bridge/claude-opus-5-5"
-SONNET_1M = "claude-bridge/claude-sonnet-5-5"
-COMPACTION_OVERRIDES = {OPUS_1M: {"reserveTokens": 500_000}, SONNET_1M: {"reserveTokens": 500_000}}
 UI_SETTINGS = {"theme": "catppuccin-mocha", "editorPaddingX": 1, "collapseChangelog": True}
 # pi 1.7.0 removed install telemetry and its setting; apply_ui gives back the `false` an earlier install wrote.
 RETIRED_UI_SETTINGS = ("enableInstallTelemetry",)
@@ -572,15 +567,90 @@ def restore_claude_bridge(ctx: Context) -> None:
         path.unlink()
 
 
+def compaction_overrides(policy: dict) -> dict[str, dict[str, int]]:
+    """Convert the shared idle/native policy to pi's per-model reserves."""
+    def tokens(value: object, name: str) -> int:
+        if type(value) is not int or not 0 < value < 2 ** 53:
+            raise ValueError(f"pi/compaction.json: {name} must be a positive safe integer")
+        return value
+
+    if not isinstance(policy, dict) or not isinstance(policy.get("models"), dict) or not policy["models"]:
+        raise ValueError("pi/compaction.json: expected a nonempty models object")
+    tokens(policy.get("defaultIdleTokens"), "defaultIdleTokens")
+    overrides = {}
+    for key, rule in policy["models"].items():
+        if not re.fullmatch(r"[\w.-]+(?:/[^/,\s*?\[\]]+)+", key) or not isinstance(rule, dict):
+            raise ValueError(f"pi/compaction.json: expected an exact provider/model and settings object for {key}")
+        window = tokens(rule.get("contextWindow"), f"{key}.contextWindow")
+        idle = tokens(rule.get("idleTokens"), f"{key}.idleTokens")
+        if rule.get("nativeTokens") == "codex":
+            # Codex ModelInfo::auto_compact_token_limit uses the full window, not the usable input budget.
+            limit = tokens(rule.get("autoCompactTokenLimit", window), f"{key}.autoCompactTokenLimit")
+            native = min(window * 9 // 10, limit)
+        else:
+            native = tokens(rule.get("nativeTokens"), f"{key}.nativeTokens")
+        if not idle < native < window:
+            raise ValueError(f"pi/compaction.json: {key} requires idleTokens < native threshold < contextWindow")
+        overrides[key] = {"reserveTokens": window - native}
+    return overrides
+
+
+COMPACTION_OVERRIDES = compaction_overrides(read_json(ROOT / "pi/compaction.json"))
+
+
+def _installed_reserves(state: State, overrides: dict) -> dict[str, int]:
+    """Read the owned reserves and recover user fields hidden by the old whole-model installer."""
+    if "installed_compaction_reserves" in state:
+        return state["installed_compaction_reserves"]
+    # Older markers saved the entire map but replaced only these two entries, including any user fields.
+    legacy = state.get("installed_compaction_overrides", {})
+    previous = state.get("previous_compaction_overrides") or {}
+    reserves = {}
+    for key in ("claude-bridge/claude-opus-5-5", "claude-bridge/claude-sonnet-5-5"):
+        if "reserveTokens" in legacy.get(key, {}):
+            reserves[key] = legacy[key]["reserveTokens"]
+            if overrides.get(key) == legacy[key]:
+                overrides[key] = {**(previous.get(key) or {}), **legacy[key]}
+    return reserves
+
+
+def _restore_reserve(overrides: dict, key: str, reserve: int, prior: dict | None) -> None:
+    entry = overrides.get(key)
+    if not isinstance(entry, dict) or entry.get("reserveTokens") != reserve:
+        return
+    restore_value(entry, "reserveTokens", reserve, (prior or {}).get("reserveTokens"))
+    if not entry and prior is None:
+        del overrides[key]
+
+
 def apply_compaction(ctx: Context) -> None:
     state = ctx.state
     settings = read_json(ctx.settings_path)
     state.setdefault("previous_compaction_present", "compaction" in settings)
     compaction = settings.setdefault("compaction", {})
-    state.setdefault("previous_compaction_overrides", deepcopy(compaction.get("modelOverrides")))
-    compaction["modelOverrides"] = {**(compaction.get("modelOverrides") or {}), **deepcopy(COMPACTION_OVERRIDES)}
+    before = state.get("previous_compaction_overrides", compaction.get("modelOverrides"))
+    state.setdefault("previous_compaction_overrides_present", before is not None)
+    overrides = compaction.setdefault("modelOverrides", {})
+    if not isinstance(overrides, dict):
+        raise ValueError(f"{ctx.settings_path} compaction.modelOverrides must be an object")
+    installed = _installed_reserves(state, overrides)
+    previous = state.get("previous_compaction_overrides") or {}
+    for key in installed.keys() - COMPACTION_OVERRIDES.keys():
+        _restore_reserve(overrides, key, installed[key], previous.get(key))
+    originals = {}
+    for key, rule in COMPACTION_OVERRIDES.items():
+        originals[key] = previous.get(key) if key in installed else deepcopy(overrides.get(key))
+        entry = overrides.setdefault(key, {})
+        if not isinstance(entry, dict):
+            raise ValueError(f"{ctx.settings_path} compaction.modelOverrides[{key}] must be an object")
+        if entry.get("reserveTokens") not in (None, rule["reserveTokens"], installed.get(key)) and not ctx.force:
+            raise ValueError(f"{ctx.settings_path} {key} reserveTokens differs from pi/compaction.json; "
+                             "rerun with --force to replace it")
+        entry.update(rule)
     write_json(ctx.settings_path, settings)
-    state["installed_compaction_overrides"] = deepcopy(compaction["modelOverrides"])
+    state["previous_compaction_overrides"] = originals
+    state["installed_compaction_reserves"] = {key: rule["reserveTokens"] for key, rule in COMPACTION_OVERRIDES.items()}
+    state.pop("installed_compaction_overrides", None)
 
 
 def restore_compaction(ctx: Context) -> None:
@@ -589,8 +659,17 @@ def restore_compaction(ctx: Context) -> None:
     compaction = settings.get("compaction")
     if not isinstance(compaction, dict):
         return
-    restore_nested(compaction, "modelOverrides", state.get("installed_compaction_overrides"),
-                   state.get("previous_compaction_overrides"), tuple(COMPACTION_OVERRIDES))
+    overrides = compaction.get("modelOverrides")
+    if not isinstance(overrides, dict):
+        return
+    previous = state.get("previous_compaction_overrides") or {}
+    installed = _installed_reserves(state, overrides)
+    if not installed:
+        return
+    for key, reserve in installed.items():
+        _restore_reserve(overrides, key, reserve, previous.get(key))
+    if not overrides and not state.get("previous_compaction_overrides_present", state.get("previous_compaction_overrides") is not None):
+        compaction.pop("modelOverrides")
     if not compaction and not state.get("previous_compaction_present", True):
         settings.pop("compaction")
     write_json(ctx.settings_path, settings)

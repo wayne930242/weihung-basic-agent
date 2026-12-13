@@ -93,6 +93,7 @@ from pathlib import Path
 
 install = sys.argv[1]
 sys.path.insert(0, str(Path(install).resolve().parent))
+from pi_root.configs import COMPACTION_OVERRIDES
 from pi_root.pins import BRIDGE_SOURCE, CLAUDE_RULES_SOURCE, PACKAGES
 
 
@@ -144,7 +145,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert settings["collapseChangelog"] is True, settings
     assert settings["terminal"]["showTerminalProgress"] is True, settings
     assert settings["terminal"]["images"] == "kitty", settings
-    assert settings["compaction"] == {"modelOverrides": {"claude-bridge/claude-opus-5-5": {"reserveTokens": 500000}, "claude-bridge/claude-sonnet-5-5": {"reserveTokens": 500000}}}, settings
+    assert settings["compaction"] == {"modelOverrides": COMPACTION_OVERRIDES}, settings
     assert "powerline" not in settings and "npm:pi-open-tui@0.4.10" in settings["packages"], settings
     mcp = json.loads((home / ".pi/agent/mcp-adapter.json").read_text())
     assert mcp["settings"] == {"hostConfigDiscovery": "on", "namespaceProxyTools": False}, mcp
@@ -243,6 +244,7 @@ from pathlib import Path
 
 install, uninstall = sys.argv[1:]
 sys.path.insert(0, str(Path(install).resolve().parent))
+from pi_root.configs import COMPACTION_OVERRIDES
 from pi_root.pins import BRIDGE_SOURCE
 
 
@@ -293,7 +295,8 @@ with tempfile.TemporaryDirectory() as directory:
     assert json.loads(config.read_text())["models"] == repo_models, "--force replaces the user's herdr-agents models"
     assert json.loads((agent / "settings.json").read_text())["enabledModels"] == ["user/model"], "pi's model settings are the user's"
     installed_compaction = json.loads((agent / "settings.json").read_text())["compaction"]
-    assert installed_compaction == {"keepRecentTokens": 30000, "modelOverrides": {"user/big": {"reserveTokens": 1}, "claude-bridge/claude-opus-5-5": {"reserveTokens": 500000}, "claude-bridge/claude-sonnet-5-5": {"reserveTokens": 500000}}}, installed_compaction
+    assert installed_compaction == {"keepRecentTokens": 30000, "modelOverrides": {
+        "user/big": {"reserveTokens": 1}, **COMPACTION_OVERRIDES}}, installed_compaction
     run(uninstall, home)
     assert (agent / "AGENTS.md").read_text() == "user instructions\n"
     settings = json.loads((agent / "settings.json").read_text())

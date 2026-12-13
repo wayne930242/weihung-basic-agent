@@ -1,6 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import policy from "../compaction.json" with { type: "json" };
 
-export const COMPACTION_THRESHOLD = 300_000;
+const models = new Map(Object.entries(policy.models));
+export const COMPACTION_THRESHOLD = policy.defaultIdleTokens;
 
 export default function idleCompaction(pi: ExtensionAPI): void {
   let compacting = false;
@@ -10,7 +12,10 @@ export default function idleCompaction(pi: ExtensionAPI): void {
     pending = undefined;
     if (compacting || !ctx.isIdle() || ctx.hasPendingMessages()) return;
     const tokens = ctx.getContextUsage()?.tokens;
-    if (tokens === null || tokens === undefined || tokens <= COMPACTION_THRESHOLD) return;
+    const model = ctx.model;
+    const rule = model && models.get(`${model.provider}/${model.id}`);
+    const threshold = rule?.idleTokens ?? COMPACTION_THRESHOLD;
+    if (tokens == null || !Number.isFinite(tokens) || tokens <= threshold) return;
     compacting = true;
     ctx.compact({
       onComplete: () => { compacting = false; },
@@ -25,6 +30,7 @@ export default function idleCompaction(pi: ExtensionAPI): void {
 
   pi.on("session_start", (_event, ctx) => schedule(ctx));
   pi.on("agent_settled", (_event, ctx) => schedule(ctx));
+  pi.on("model_select", (_event, ctx) => schedule(ctx));
   pi.on("session_shutdown", () => {
     if (pending) clearTimeout(pending);
     pending = undefined;

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -130,6 +131,96 @@ class ConfigTests(unittest.TestCase):
                 run_script("uninstall.sh", home, "--skip-external")
                 self.assertEqual(json.loads(path.read_text())["mcpServers"].get(configs.RESEARCH_HUB), previous)
 
+
+
+class CompactionTests(unittest.TestCase):
+    astra = "openai-codex/gpt-6.3-astra"
+    opus = "claude-bridge/claude-opus-5-5"
+    expected = {
+        opus: {"reserveTokens": 500_000},
+        "claude-bridge/claude-sonnet-5-5": {"reserveTokens": 500_000},
+        astra: {"reserveTokens": 27_200},
+        "openai/gpt-6.3-astra": {"reserveTokens": 27_200},
+        "openai-codex/gpt-6.2-sol": {"reserveTokens": 50_000},
+    }
+
+    def setUp(self) -> None:
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.ctx = configs.Context(Path(home.name), {})
+        self.ctx.agent_dir.mkdir(parents=True)
+        self.path = self.ctx.settings_path
+
+    def test_codex_uses_the_lower_of_90_percent_and_the_explicit_limit(self) -> None:
+        rule = {"contextWindow": 272_001, "idleTokens": 200_000, "nativeTokens": "codex"}
+        for limit, reserve in ((230_000, 42_001), (250_000, 27_201)):
+            policy = {"defaultIdleTokens": 300_000, "models": {self.astra: {**rule, "autoCompactTokenLimit": limit}}}
+            self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": reserve}})
+
+    def test_invalid_policy_fails_before_writing_settings(self) -> None:
+        rule = {"contextWindow": 272_000, "idleTokens": 200_000, "nativeTokens": "codex"}
+        for key, change in (("astra", {}), ("openai/*", {}), (self.astra, {"idleTokens": False}),
+                            (self.astra, {"idleTokens": 244_800}), (self.astra, {"nativeTokens": 272_000}),
+                            (self.astra, {"contextWindow": 2 ** 53}), (self.astra, {"idleTokens": 0}),
+                            (self.astra, {"autoCompactTokenLimit": 199_999}), (self.astra, {"idleTokens": 100.5})):
+            with self.subTest(key=key, change=change), self.assertRaises(ValueError):
+                configs.compaction_overrides({"defaultIdleTokens": 300_000, "models": {key: {**rule, **change}}})
+
+    def test_exact_reserves_only_and_clean_uninstall(self) -> None:
+        configs.apply_compaction(self.ctx)
+        self.assertEqual(json.loads(self.path.read_text()), {"compaction": {"modelOverrides": self.expected}})
+        configs.restore_compaction(self.ctx)
+        self.assertEqual(json.loads(self.path.read_text()), {})
+
+    def test_only_reserve_is_managed_even_after_user_edits(self) -> None:
+        before = {"enabled": False, "reserveTokens": 123, "keepRecentTokens": 987,
+                  "modelOverrides": {self.opus: {"keepRecentTokens": 4321}, self.astra: {"keepRecentTokens": 40},
+                                     "other/model": {"reserveTokens": 99}}}
+        self.path.write_text(json.dumps({"compaction": before}))
+        configs.apply_compaction(self.ctx)
+        installed = json.loads(self.path.read_text())["compaction"]
+        expected = deepcopy(before)
+        for key, override in self.expected.items():
+            expected["modelOverrides"].setdefault(key, {}).update(override)
+        self.assertEqual(installed, expected)
+        configs.apply_compaction(self.ctx)
+        self.assertEqual(json.loads(self.path.read_text())["compaction"], installed)
+        installed["modelOverrides"][self.astra]["keepRecentTokens"] = 41
+        installed["modelOverrides"][self.opus]["reserveTokens"] = 42
+        self.path.write_text(json.dumps({"compaction": installed}))
+        configs.restore_compaction(self.ctx)
+        before["modelOverrides"][self.astra]["keepRecentTokens"] = 41
+        before["modelOverrides"][self.opus]["reserveTokens"] = 42
+        self.assertEqual(json.loads(self.path.read_text())["compaction"], before)
+
+    def test_reinstall_releases_retired_models_without_losing_user_fields(self) -> None:
+        self.path.write_text(json.dumps({"compaction": {"modelOverrides": {self.astra: {"keepRecentTokens": 42}}}}))
+        configs.apply_compaction(self.ctx)
+        with patch.object(configs, "COMPACTION_OVERRIDES", {self.opus: self.expected[self.opus]}):
+            configs.apply_compaction(self.ctx)
+        remaining = json.loads(self.path.read_text())["compaction"]["modelOverrides"]
+        self.assertEqual(remaining, {self.opus: self.expected[self.opus], self.astra: {"keepRecentTokens": 42}})
+
+    def test_upgrade_from_claude_only_marker_restores_newly_managed_user_values(self) -> None:
+        # Old markers recorded every model, including user-owned entries the installer never managed.
+        previous = {self.opus: {"keepRecentTokens": 10}, self.astra: {"reserveTokens": 100}}
+        legacy = {**previous, self.opus: self.expected[self.opus]}
+        self.ctx.state.update(previous_compaction_present=True, previous_compaction_overrides=previous,
+                              installed_compaction_overrides=legacy)
+        current = {**legacy, self.astra: {"reserveTokens": 101, "keepRecentTokens": 42}}
+        self.path.write_text(json.dumps({"compaction": {"modelOverrides": current}}))
+        with self.assertRaisesRegex(ValueError, "reserveTokens"):
+            configs.apply_compaction(self.ctx)
+        self.ctx.force = True
+        configs.apply_compaction(self.ctx)
+        self.ctx.force = False
+        configs.apply_compaction(self.ctx)
+        installed = json.loads(self.path.read_text())["compaction"]["modelOverrides"]
+        self.assertEqual(installed[self.opus], {"keepRecentTokens": 10, "reserveTokens": 500_000})
+        self.assertEqual(installed[self.astra], {"keepRecentTokens": 42, "reserveTokens": 27_200})
+        configs.restore_compaction(self.ctx)
+        self.assertEqual(json.loads(self.path.read_text())["compaction"]["modelOverrides"],
+                         {**previous, self.astra: current[self.astra]})
 
 
 class HerdrModelsTests(unittest.TestCase):
