@@ -55,6 +55,8 @@ PACKAGES = [
     "npm:pi-open-tui@0.4.10",
     QUOTAS_SOURCE,
     "npm:pi-jev-compaction@1.0.0",
+    # auto-thinking: Jev picks the thinking level per prompt (Claude sessions once, at the first prompt); `/auto-thinking on|off`.
+    "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.1.2",
     "npm:cc-safety-net@2.9.6",

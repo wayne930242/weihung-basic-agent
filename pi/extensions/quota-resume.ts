@@ -161,7 +161,7 @@ export default function quotaResume(pi: ExtensionAPI, deps: QuotaWaitDeps = defa
   const resume = (): void => {
     const ctx = wait?.ctx;
     stopWait();
-    // A custom message keeps the session's thinking level: auto-thinking classifies every sendUserMessage as a new request.
+    // A custom message keeps the session's thinking level: pi-jev-picks' auto-thinking classifies every sendUserMessage as a new request.
     if (ctx?.isIdle()) pi.sendMessage({ customType: "quota-resume", content: RESUME_PROMPT, display: true }, { triggerTurn: true });
   };
 
