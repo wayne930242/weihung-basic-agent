@@ -1,6 +1,6 @@
 ---
 description: "Agents never print the shell environment"
-condition: '(?:^|[\n;(`]|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*(?:env(?:\s+(?:-u\s+\S+|-[a-zA-Z]+|[A-Za-z_][A-Za-z0-9_]*=(?:\$\([^)\n]*\)|"[^"\n]*"|''[^''\n]*''|[^\s;&|)]*)|\d?>\S+))*|printenv|export\s+-p|declare\s+-[a-zA-Z]*x[a-zA-Z]*|set)\s*(?:$|[\n;&)]|\|(?!\s*cut\s+-d\s*[''"]?=[''"]?\s*-f\s*1\b))'
+condition: '(?:^|[\n;`]|(?<![\w\]])\(|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*(?:env(?:\s+(?:-u\s+\S+|-[a-zA-Z]+|[A-Za-z_][A-Za-z0-9_]*=(?:\$\([^)\n]*\)|"[^"\n]*"|''[^''\n]*''|[^\s;&|)]*)|\d?>\S+))*|printenv|export\s+-p|declare\s+-[a-zA-Z]*x[a-zA-Z]*|set)\s*(?:$|[\n;&)]|\|(?!\s*cut\s+-d\s*[''"]?=[''"]?\s*-f\s*1\b))'
 scope: "tool:bash"
 repeatMode: after-gap
 repeatGap: 1
