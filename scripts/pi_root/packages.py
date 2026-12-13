@@ -18,6 +18,7 @@ from .paths import (
 from .pins import (
     AGENT_DESKTOP,
     ANCHORLOOP_PACKAGE,
+    CLAUDE_RULES_PACKAGE,
     HERDR_PLUGINS,
     PACKAGES,
     PINNED_GIT,
@@ -103,15 +104,24 @@ def plugin_source(name: str, variable: str, default: Path) -> str | None:
     return None
 
 
-def owned_packages(state: State) -> list[Package]:
-    """PACKAGES minus the recorded profile's drops."""
+def dropped_ids(state: State) -> set[str]:
+    """The package ids this install leaves out: the recorded profile's drops, and claude-rules once the install opted out of it."""
     dropped = unattended.dropped_ids(state.get("profile"))
+    if state.get("claude_rules", True) is False:
+        dropped.add(package_id(CLAUDE_RULES_PACKAGE, Path()))
+    return dropped
+
+
+def owned_packages(state: State) -> list[Package]:
+    """PACKAGES minus the recorded profile's drops and an opted-out claude-rules."""
+    dropped = dropped_ids(state)
     return [package for package in PACKAGES if package_id(package, Path()) not in dropped]
 
 
 def profile_dropped(state: State) -> list[Package]:
-    """The PACKAGES entries the recorded profile leaves out."""
-    return [package for package in PACKAGES if package_id(package, Path()) in unattended.dropped_ids(state.get("profile"))]
+    """The PACKAGES entries this install leaves out."""
+    dropped = dropped_ids(state)
+    return [package for package in PACKAGES if package_id(package, Path()) in dropped]
 
 
 def plugin_keys(state: State) -> list[str]:
@@ -329,7 +339,7 @@ def restore(ctx: Context) -> None:
     for package in [*state.get("retired_packages", []), *displaced]:
         if package not in settings["packages"]:
             if not ctx.skip_external:
-                external.run(["pi", "install", package], home)
+                external.run(["pi", "install", package_source(package)], home)
             settings["packages"].append(package)
     settings["packages"] = unique_packages(
         [package for package in previous_packages if package in settings["packages"]] + settings["packages"], agent_dir

@@ -17,12 +17,18 @@ def main() -> None:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--no-overlay", action="store_true", help="install without the overlay the last install recorded")
     parser.add_argument("--profile", choices=unattended.PROFILES, help="install profile; a run without it keeps the recorded one")
+    rules = parser.add_mutually_exclusive_group()
+    rules.add_argument("--no-claude-rules", dest="claude_rules", action="store_false", default=None,
+                       help="leave the claude-rules extension (path-scoped ~/.claude/rules docs appended to tool results) out of the pi packages; saved")
+    rules.add_argument("--claude-rules", dest="claude_rules", action="store_true", help="install the claude-rules extension again (the default)")
     models = parser.add_mutually_exclusive_group()
     models.add_argument("--models-file", type=Path, metavar="PATH", help="host models file; a run without it keeps the recorded path")
     models.add_argument("--no-models-file", action="store_true", help="clear the recorded models file and use the profile's shared models")
     args = parser.parse_args()
     if (args.models_file or args.no_models_file) and args.action not in ("install", "install-preflight"):
         parser.error("--models-file and --no-models-file are install options")
+    if args.claude_rules is not None and args.action != "install":
+        parser.error("--claude-rules and --no-claude-rules are install options")
     home = args.home.expanduser().resolve()
     if args.action == "saved-overlay":
         # install.sh and uninstall.sh ask for the overlay the last install recorded when they are not given one.
@@ -46,7 +52,7 @@ def main() -> None:
         if args.action == "install-preflight":
             configs.load_models_override(read_json(home / MARKER), args.models_file, args.no_models_file)
         elif args.action == "install":
-            steps.install(home, args.skip_external, args.force, args.profile,
+            steps.install(home, args.skip_external, args.force, args.profile, claude_rules=args.claude_rules,
                           models_file=args.models_file, no_models_file=args.no_models_file)
         elif args.action == "uninstall":
             steps.uninstall(home, args.skip_external)
