@@ -11,9 +11,10 @@ State = dict[str, Any]
 
 
 @dataclass(frozen=True)
-class ModelsOverride:
+class ModelSource:
     path: Path
     models: dict[str, Any]
+    is_override: bool
 
 
 @dataclass
@@ -25,7 +26,7 @@ class Context:
     first_install: bool = False
     # The install profile (unattended.PROFILES); a run without --profile keeps the one the marker recorded.
     profile: str = "default"
-    models_override: ModelsOverride | None = None
+    model_source: ModelSource | None = None
     # Optional plugin checkouts an earlier install recorded and this machine no longer has.
     gone_plugins: list[str] = field(default_factory=list)
 

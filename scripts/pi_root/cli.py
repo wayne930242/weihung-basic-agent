@@ -50,7 +50,7 @@ def main() -> None:
         os.environ[OVERLAY_VARIABLE] = saved
     try:
         if args.action == "install-preflight":
-            configs.load_models_override(read_json(home / MARKER), args.models_file, args.no_models_file)
+            configs.load_models(read_json(home / MARKER), args.models_file, args.no_models_file, args.profile)
         elif args.action == "install":
             steps.install(home, args.skip_external, args.force, args.profile, claude_rules=args.claude_rules,
                           models_file=args.models_file, no_models_file=args.no_models_file)
