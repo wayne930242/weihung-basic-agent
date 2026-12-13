@@ -14,6 +14,7 @@ OVERLAY_ROOT=""
 SAVED_OVERLAY=""
 NO_OVERLAY=0
 PROFILE=""
+CLAUDE_RULES_ARG=""
 MODELS_ARGS=()
 TARGET_HOME="${HOME}"
 FORCE=0
@@ -23,6 +24,7 @@ BACKUP_ROOT=""
 usage() {
   cat <<'EOF'
 Usage: bash scripts/install.sh [--home PATH] [--force] [--skip-external] [--overlay PATH | --no-overlay] [--profile default|unattended]
+                               [--claude-rules | --no-claude-rules]
                                [--models-file PATH | --no-models-file]
 
 Installs this repository's pi setup:
@@ -48,6 +50,11 @@ beside ours, its pi/AGENTS.append.md is appended to the generated AGENTS.md, and
 its overlay.json may declare optional plugins. The WEIHUNG_OVERLAY variable
 does the same. The install records the overlay, so a later install or uninstall
 without --overlay keeps it; --no-overlay installs without it.
+
+--no-claude-rules leaves the claude-rules extension (npm:pi-code's extensions/claude-rules.ts,
+which appends path-scoped ~/.claude/rules docs to tool results) out of pi's packages and removes it
+when an earlier install added it; the choice is saved, so a bare run keeps it. --claude-rules
+(the default) installs it again. Claude Code itself is untouched.
 
 --models-file PATH replaces the profile's shared subagent model routing
 with a host JSON file. Later installs re-read the recorded file;
@@ -225,6 +232,16 @@ while [[ $# -gt 0 ]]; do
       PROFILE="$2"
       shift 2
       ;;
+    --claude-rules)
+      [[ -z "$CLAUDE_RULES_ARG" || "$CLAUDE_RULES_ARG" == "--claude-rules" ]] || fail "--claude-rules and --no-claude-rules cannot be combined"
+      CLAUDE_RULES_ARG="--claude-rules"
+      shift
+      ;;
+    --no-claude-rules)
+      [[ -z "$CLAUDE_RULES_ARG" || "$CLAUDE_RULES_ARG" == "--no-claude-rules" ]] || fail "--claude-rules and --no-claude-rules cannot be combined"
+      CLAUDE_RULES_ARG="--no-claude-rules"
+      shift
+      ;;
     --models-file)
       [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "--models-file requires a path"
       MODELS_ARGS+=("--models-file=$2")
@@ -332,6 +349,7 @@ if [[ "$NO_OVERLAY" -eq 1 ]]; then pi_args+=(--no-overlay); fi
 if [[ "$SKIP_EXTERNAL" -eq 1 ]]; then pi_args+=(--skip-external); fi
 if [[ "$FORCE" -eq 1 ]]; then pi_args+=(--force); fi
 if [[ -n "$PROFILE" ]]; then pi_args+=(--profile "$PROFILE"); fi
+if [[ -n "$CLAUDE_RULES_ARG" ]]; then pi_args+=("$CLAUDE_RULES_ARG"); fi
 "$PYTHON" "$REPO_ROOT/scripts/pi-target.py" "${pi_args[@]}" ${MODELS_ARGS[@]+"${MODELS_ARGS[@]}"}
 
 log "Install complete."

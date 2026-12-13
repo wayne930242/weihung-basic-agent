@@ -44,7 +44,7 @@ STEPS = (
 
 
 def install(home: Path, skip_external: bool, force: bool, profile: str | None = None,
-            *, models_file: Path | None = None, no_models_file: bool = False) -> None:
+            *, claude_rules: bool | None = None, models_file: Path | None = None, no_models_file: bool = False) -> None:
     marker = home / MARKER
     state = read_json(marker)
     # A run without --profile keeps the recorded one, so the scheduled bare install never reverts an unattended box.
@@ -53,6 +53,9 @@ def install(home: Path, skip_external: bool, force: bool, profile: str | None = 
     ctx = Context(home, state, skip_external, force, first_install=not marker.exists(), profile=profile,
                   models_override=models_override)
     ctx.state["profile"] = profile
+    # The claude-rules extension installs by default; --no-claude-rules records the opt-out, and a run without either flag keeps the recorded choice.
+    if claude_rules is not None:
+        ctx.state["claude_rules"] = claude_rules
     # The overlay is recorded with the first step's marker save, so a later run without --overlay keeps it.
     if overlay := overlay_root():
         ctx.state["overlay"] = str(overlay)
