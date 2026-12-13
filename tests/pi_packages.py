@@ -331,6 +331,21 @@ class PackageTests(unittest.TestCase):
             result = run_script("install.sh", home, "--skip-external", "--no-overlay", "--no-claude-rules", "--claude-rules", check=False)
             self.assertNotEqual(result.returncode, 0, "the two flags cannot be combined")
 
+    def test_restore_installs_the_source_and_preserves_the_users_pi_code_filters(self) -> None:
+        from pi_root.context import Context
+
+        prior = {"source": "npm:pi-code@0.0.1", "extensions": ["claude-rules"]}
+        with tempfile.TemporaryDirectory() as directory:
+            ctx = Context(Path(directory), {
+                "previous_packages": [prior], "claude_rules": False, "integration_installed": False,
+            })
+            ctx.agent_dir.mkdir(parents=True)
+            ctx.settings_path.write_text('{}')
+            with mock.patch.object(external, "run", side_effect=self.fake_install_run(ctx.settings_path, [])) as run:
+                packages.restore(ctx)
+            run.assert_called_once_with(["pi", "install", prior["source"]], ctx.home)
+            self.assertEqual(json.loads(ctx.settings_path.read_text())["packages"], [prior])
+
     def fake_install_run(self, settings: Path, removed: list[str]):
         real_run = external.run
 

@@ -339,7 +339,7 @@ def restore(ctx: Context) -> None:
     for package in [*state.get("retired_packages", []), *displaced]:
         if package not in settings["packages"]:
             if not ctx.skip_external:
-                external.run(["pi", "install", package], home)
+                external.run(["pi", "install", package_source(package)], home)
             settings["packages"].append(package)
     settings["packages"] = unique_packages(
         [package for package in previous_packages if package in settings["packages"]] + settings["packages"], agent_dir
