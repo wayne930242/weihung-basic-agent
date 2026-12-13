@@ -266,6 +266,72 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(len(PACKAGES) - len(headless), len(UNATTENDED_DROPS), "every drop names a pinned package")
         self.assertEqual(packages.profile_dropped({}), [])
 
+    def test_claude_rules_opt_out_filters_the_package_and_composes_with_the_profile(self):
+        from pi_root.pins import CLAUDE_RULES_PACKAGE, PACKAGES
+        self.assertIn(CLAUDE_RULES_PACKAGE, packages.owned_packages({}))
+        self.assertIn(CLAUDE_RULES_PACKAGE, packages.owned_packages({"claude_rules": True}))
+        off = packages.owned_packages({"claude_rules": False})
+        self.assertNotIn(CLAUDE_RULES_PACKAGE, off)
+        self.assertEqual([CLAUDE_RULES_PACKAGE], packages.profile_dropped({"claude_rules": False}))
+        self.assertEqual(len(PACKAGES) - 1, len(off))
+        both = packages.owned_packages({"claude_rules": False, "profile": "unattended"})
+        self.assertNotIn(CLAUDE_RULES_PACKAGE, both)
+        self.assertEqual(len(both), len(packages.owned_packages({"profile": "unattended"})) - 1)
+
+    def test_claude_rules_installs_by_default_and_the_opt_out_removes_it_and_persists(self):
+        from pi_root.pins import CLAUDE_RULES_PACKAGE
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            settings = home / ".pi/agent/settings.json"
+            marker = home / ".pi/agent/.weihung-agent-root.json"
+
+            def installed() -> list:
+                return json.loads(settings.read_text())["packages"]
+
+            run_script("install.sh", home, "--skip-external", "--no-overlay")
+            self.assertIn(CLAUDE_RULES_PACKAGE, installed(), "the default install keeps the extension")
+
+            run_script("install.sh", home, "--skip-external", "--no-overlay", "--no-claude-rules")
+            self.assertNotIn(CLAUDE_RULES_PACKAGE, installed(), "the opt-out removes an entry an earlier install added")
+            self.assertIs(json.loads(marker.read_text())["claude_rules"], False)
+
+            run_script("install.sh", home, "--skip-external", "--no-overlay")
+            self.assertNotIn(CLAUDE_RULES_PACKAGE, installed(), "a bare run (the daily auto-update) keeps the opt-out")
+
+            run_script("install.sh", home, "--skip-external", "--no-overlay", "--claude-rules")
+            self.assertIn(CLAUDE_RULES_PACKAGE, installed(), "--claude-rules installs it again")
+            self.assertIs(json.loads(marker.read_text())["claude_rules"], True)
+
+    def test_a_fresh_opt_out_install_never_adds_claude_rules_and_uninstall_restores_a_prior_entry(self):
+        from pi_root.pins import CLAUDE_RULES_PACKAGE
+        prior = "npm:pi-code@0.0.1"
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            agent = home / ".pi/agent"
+            agent.mkdir(parents=True)
+            settings = agent / "settings.json"
+            run_script("install.sh", home, "--skip-external", "--no-overlay", "--no-claude-rules")
+            self.assertNotIn(CLAUDE_RULES_PACKAGE, json.loads(settings.read_text())["packages"])
+            run_script("uninstall.sh", home, "--skip-external")
+            self.assertNotIn(CLAUDE_RULES_PACKAGE, json.loads(settings.read_text()).get("packages", []))
+
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            agent = home / ".pi/agent"
+            agent.mkdir(parents=True)
+            settings = agent / "settings.json"
+            settings.write_text(json.dumps({"packages": [prior]}))
+            run_script("install.sh", home, "--skip-external", "--no-overlay", "--no-claude-rules")
+            self.assertNotIn(prior, json.loads(settings.read_text())["packages"])
+            run_script("uninstall.sh", home, "--skip-external")
+            self.assertIn(prior, json.loads(settings.read_text())["packages"], "uninstall puts back what the user had")
+
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            run_script("install.sh", home, "--skip-external", "--no-overlay", "--no-claude-rules", "--claude-rules", check=False)
+            result = run_script("install.sh", home, "--skip-external", "--no-overlay", "--no-claude-rules", "--claude-rules", check=False)
+            self.assertNotEqual(result.returncode, 0, "the two flags cannot be combined")
+
     def fake_install_run(self, settings: Path, removed: list[str]):
         real_run = external.run
 
