@@ -1,6 +1,6 @@
 ---
 description: "Agents never print the shell environment"
-condition: '(?:^|[\n;(`]|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*(?:env(?:\s+(?:-u\s+\S+|-[a-zA-Z]+|[A-Za-z_][A-Za-z0-9_]*=(?:\$\([^)\n]*\)|"[^"\n]*"|''[^''\n]*''|[^\s;&|)]*)|\d?>\S+))*|printenv|export\s+-p|declare\s+-[a-zA-Z]*x[a-zA-Z]*|set)\s*(?:$|[\n;&)]|\|(?!\s*cut\s+-d\s*[''"]?=[''"]?\s*-f\s*1\b))'
+condition: '(?:^|[\n;`]|(?<![\w\]])\(|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*(?:env(?:\s+(?:-u\s+\S+|-[a-zA-Z]+|[A-Za-z_][A-Za-z0-9_]*=(?:\$\([^)\n]*\)|"[^"\n]*"|''[^''\n]*''|[^\s;&|)]*)|\d?>\S+))*|printenv|export\s+-p|declare\s+-[a-zA-Z]*x[a-zA-Z]*|set)\s*(?:$|[\n;&)]|\|(?!\s*cut\s+-d\s*[''"]?=[''"]?\s*-f\s*1\b))'
 scope: "tool:bash"
 repeatMode: after-gap
 repeatGap: 1
@@ -16,6 +16,9 @@ blocks:
   - export -p
   - declare -px
   - set | grep PATH
+  - (set)
+  - ( set | grep X )
+  - echo $(set)
 allows:
   - env -u STRAW_BOSS_OWNER HOME=/tmp/h node --test tests/a.test.ts
   - env | cut -d= -f1 | grep -E '^(PI_|HERDR)'
@@ -24,6 +27,9 @@ allows:
   - /usr/bin/env node script.mjs
   - envsubst < a.tmpl > a.conf
   - grep -n "env | grep" notes.md
+  - hits = collections.defaultdict(set)
+  - "python3 - <<'EOF'\nhits = collections.defaultdict(set)\nEOF"
+  - (set -e; cmd)
 ---
 
 Never print the environment: it holds API tokens (GitLab, Linear, Gemini, TypeSafe, MCP), and tool output goes into the session log on disk and to the model provider. Between 2026-09 and 2026-11 seven sessions leaked tokens this way: bare `env` and `env -u VAR X=...` with no command (env with no command prints everything), `env | grep -E 'PI_|HERDR'` (`PI_` matches every `*_API_KEY`), and `pgrep -fl` on a process holding a token in its arguments.
