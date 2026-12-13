@@ -94,6 +94,8 @@ from pathlib import Path
 install = sys.argv[1]
 sys.path.insert(0, str(Path(install).resolve().parent))
 from pi_root.pins import BRIDGE_SOURCE, CLAUDE_RULES_SOURCE, PACKAGES
+sys.path.insert(0, str(Path(install).resolve().parents[1] / "tests"))
+from support.pi import expected_host_models
 
 
 def run(home, *args):
@@ -158,7 +160,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert bridge == {"provider": {"systemPromptPreset": False}}, bridge
     config = json.loads((home / ".pi/agent/herdr-agents/config.json").read_text())
     repo_models = json.loads((Path(install).resolve().parents[1] / "pi/herdr-agents-models.json").read_text())
-    assert config == {"status": {"enabled": True}, "panes": {"mode": "split", "direction": "right"}, "models": repo_models}, config
+    assert config == {"status": {"enabled": True}, "panes": {"mode": "split", "direction": "right"}, "models": expected_host_models(repo_models)}, config
     assert not (home / ".pi/agent/herdr-agents/roles").exists()
     # Role models stay in config; the explicit Fable dispatch is the one exception.
     assert "claude-bridge/" not in text.replace('model: "claude-bridge/claude-fable-5-2"', "", 1)
@@ -244,6 +246,8 @@ from pathlib import Path
 install, uninstall = sys.argv[1:]
 sys.path.insert(0, str(Path(install).resolve().parent))
 from pi_root.pins import BRIDGE_SOURCE
+sys.path.insert(0, str(Path(install).resolve().parents[1] / "tests"))
+from support.pi import expected_host_models
 
 
 def run(script, home, *args):
@@ -290,7 +294,7 @@ with tempfile.TemporaryDirectory() as directory:
     installed_bridge = json.loads(bridge_path.read_text())
     assert installed_bridge == {"startupNoticeShown": "2026-09-25", "provider": {"reportApiCost": True, "systemPromptPreset": False}}, installed_bridge
     repo_models = json.loads((Path(install).resolve().parents[1] / "pi/herdr-agents-models.json").read_text())
-    assert json.loads(config.read_text())["models"] == repo_models, "--force replaces the user's herdr-agents models"
+    assert json.loads(config.read_text())["models"] == expected_host_models(repo_models), "--force replaces the user's herdr-agents models"
     assert json.loads((agent / "settings.json").read_text())["enabledModels"] == ["user/model"], "pi's model settings are the user's"
     installed_compaction = json.loads((agent / "settings.json").read_text())["compaction"]
     assert installed_compaction == {"keepRecentTokens": 30000, "modelOverrides": {"user/big": {"reserveTokens": 1}, "claude-bridge/claude-opus-5-5": {"reserveTokens": 500000}, "claude-bridge/claude-sonnet-5-5": {"reserveTokens": 500000}}}, installed_compaction

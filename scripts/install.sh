@@ -262,8 +262,8 @@ if [[ -n "$OVERLAY_ROOT" ]]; then
   export WEIHUNG_OVERLAY="$OVERLAY_ROOT"
 fi
 
-# Check file and checkout overrides before changing any links or installing external tools.
-"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" install-preflight --home "$TARGET_HOME" ${MODELS_ARGS[@]+"${MODELS_ARGS[@]}"}
+# Validate the selected models before changing links or installing external tools.
+"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" install-preflight --home "$TARGET_HOME" ${PROFILE:+--profile "$PROFILE"} ${MODELS_ARGS[@]+"${MODELS_ARGS[@]}"}
 
 mkdir -p "$TARGET_HOME/.agents/skills"
 

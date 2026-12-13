@@ -1,6 +1,8 @@
 """The small managed settings: mcp-adapter and pi's built-in MCP."""
 
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import hashlib
 
 from pi_root import configs
-from support.pi import ROOT, run_script
+from support.pi import ROOT, expected_host_models, run_script
 
 
 class ConfigTests(unittest.TestCase):
@@ -133,10 +135,11 @@ class ConfigTests(unittest.TestCase):
 
 
 class HerdrModelsTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.repo_models = json.loads((ROOT / "pi/herdr-agents-models.json").read_text())
         self.unattended_models = json.loads((ROOT / "pi/herdr-agents-models.unattended.json").read_text())
         self.host_models = deepcopy(self.unattended_models)
+        self.host_models["agents"]["reviewer"] = ["user/two", "user/one"]
         self.host_models["agents"]["worker"] = "openai-codex/gpt-6.2-astra"
         self.host_models["tasks"]["coding"] = ["openai-codex/gpt-6.2-astra"]
 
@@ -147,9 +150,9 @@ class HerdrModelsTests(unittest.TestCase):
             config.parent.mkdir(parents=True)
             config.write_text(json.dumps({"models": {"default": "user/model"}, "other": True}))
             run_script("install.sh", home, "--skip-external", "--force")
-            self.assertEqual(json.loads(config.read_text())["models"], self.repo_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(self.repo_models))
             run_script("install.sh", home, "--skip-external")
-            self.assertEqual(json.loads(config.read_text())["models"], self.repo_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(self.repo_models))
             run_script("uninstall.sh", home, "--skip-external")
             self.assertEqual(json.loads(config.read_text()), {"models": {"default": "user/model"}, "other": True})
 
@@ -184,7 +187,7 @@ class HerdrModelsTests(unittest.TestCase):
             self.assertIn("herdr-agents-models.json", failed.stderr)
             self.assertEqual(json.loads(config.read_text())["models"]["agents"]["reviewer"], "user/edited")
             run_script("install.sh", home, "--skip-external", "--force")
-            self.assertEqual(json.loads(config.read_text())["models"], self.repo_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(self.repo_models))
 
     def test_models_file_is_remembered_and_does_not_allow_hand_edits(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -193,15 +196,15 @@ class HerdrModelsTests(unittest.TestCase):
             source = home / "host models.json"
             source.write_text(json.dumps(self.host_models))
             run_script("install.sh", home, "--skip-external", "--profile", "unattended", "--models-file", str(source))
-            self.assertEqual(json.loads(config.read_text())["models"], self.host_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(self.host_models))
             run_script("install.sh", home, "--skip-external")
-            self.assertEqual(json.loads(config.read_text())["models"], self.host_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(self.host_models))
 
             updated = deepcopy(self.host_models)
             updated["agents"]["reviewer"] = "user/updated"
             source.write_text(json.dumps(updated))
             run_script("install.sh", home, "--skip-external")
-            self.assertEqual(json.loads(config.read_text())["models"], updated, "a bare install re-reads the file")
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(updated), "a bare install re-reads the file")
 
             edited = json.loads(config.read_text())
             edited["models"]["agents"]["reviewer"] = "user/edited"
@@ -214,7 +217,7 @@ class HerdrModelsTests(unittest.TestCase):
             refused = run_script("install.sh", home, "--skip-external", "--no-models-file", check=False)
             self.assertNotEqual(refused.returncode, 0, "clearing the override does not bypass edit detection")
             run_script("install.sh", home, "--skip-external", "--force")
-            self.assertEqual(json.loads(config.read_text())["models"], updated, "a refused clear keeps the remembered path")
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(updated), "a refused clear keeps the remembered path")
 
     def test_a_role_fallback_array_is_written_as_the_hosts_ordered_list(self) -> None:
         # weihung-basic-agent#6: the subagent host reads models.agents.<role> as an ordered comma-separated fallback list.
@@ -248,22 +251,74 @@ class HerdrModelsTests(unittest.TestCase):
 
             run_script("install.sh", home, "--skip-external", "--profile", "unattended", "--force")
             run_script("install.sh", home, "--skip-external", "--models-file", str(first))
-            self.assertEqual(json.loads(config.read_text())["models"], self.host_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(self.host_models))
             run_script("install.sh", home, "--skip-external", "--models-file", str(second))
-            self.assertEqual(json.loads(config.read_text())["models"], second_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(second_models))
             second.unlink()
             failed = run_script("install.sh", home, "--skip-external", check=False)
             self.assertNotEqual(failed.returncode, 0, "missing remembered files must not fall back silently")
             self.assertIn(str(second), failed.stderr)
-            self.assertEqual(json.loads(config.read_text())["models"], second_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(second_models))
             run_script("install.sh", home, "--skip-external", "--no-models-file")
             run_script("install.sh", home, "--skip-external")
-            self.assertEqual(json.loads(config.read_text())["models"], self.unattended_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(self.unattended_models))
 
             run_script("install.sh", home, "--skip-external", "--models-file", str(first))
             first.unlink()
             run_script("uninstall.sh", home, "--skip-external")
             self.assertEqual(json.loads(config.read_text()), before)
+
+    def copy_checkout(self) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        return shutil.copytree(ROOT, Path(directory.name).resolve() / "basic", symlinks=True,
+                               ignore=shutil.ignore_patterns(".git", "node_modules", "__pycache__"))
+
+    def test_shared_role_fallbacks_follow_the_remembered_profile(self) -> None:
+        root = self.copy_checkout()
+        home = root.parent / "home"
+        install = str(root / "scripts/install.sh")
+        source = root / "pi/herdr-agents-models.unattended.json"
+        models = self.unattended_models
+        models["agents"]["worker"] = ["user/two", "user/one"]
+        source.write_text(json.dumps(models))
+        run_script(install, home, "--skip-external", "--no-overlay", "--profile", "unattended")
+        config = home / ".pi/agent/herdr-agents/config.json"
+        self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(models))
+        models["agents"]["worker"] = []
+        source.write_text(json.dumps(models))
+        rules = home / ".pi/agent/rules"
+        rules.unlink()
+        failed = run_script(install, home, "--skip-external", "--no-overlay", check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn(f"{source}: agents.worker", failed.stderr)
+        self.assertFalse(rules.is_symlink(), "preflight must stop before restoring links")
+
+    def test_shared_role_fallbacks_are_checked_before_install_writes(self) -> None:
+        cases = (
+            ("default", [], "must be a model ID or a nonempty array"),
+            ("unattended", ["user/one", "user/one"], "contains duplicate model IDs"),
+            ("default", ["user/one", "user/*"], "[1] must be an exact provider/model ID"),
+            ("unattended", ["user/one", None], "[1] must be an exact provider/model ID"),
+        )
+        for profile, candidates, message in cases:
+            with self.subTest(profile=profile, candidates=candidates):
+                root = self.copy_checkout()
+                home = root.parent / "home"
+                name = "herdr-agents-models.unattended.json" if profile == "unattended" else "herdr-agents-models.json"
+                source = root / "pi" / name
+                models = json.loads(source.read_text())
+                models["agents"]["worker"] = candidates
+                source.write_text(json.dumps(models))
+                args = ["--skip-external", "--no-overlay", "--profile", profile]
+                shell = run_script(str(root / "scripts/install.sh"), home, *args, check=False)
+                direct = subprocess.run([sys.executable, str(root / "scripts/pi-target.py"), "install", "--home", str(home), *args],
+                                        capture_output=True, text=True)
+                for failed in (shell, direct):
+                    self.assertNotEqual(failed.returncode, 0)
+                    self.assertIn(f"{source}: agents.worker", failed.stderr)
+                    self.assertIn(message, failed.stderr)
+                self.assertFalse(home.exists())
 
     def test_invalid_models_file_stops_before_install_writes(self) -> None:
         cases = (
@@ -307,11 +362,11 @@ class HerdrModelsTests(unittest.TestCase):
             home = Path(directory)
             config = home / ".pi/agent/herdr-agents/config.json"
             run_script("install.sh", home, "--skip-external", "--profile", "unattended")
-            self.assertEqual(json.loads(config.read_text())["models"], unattended_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(unattended_models))
             run_script("install.sh", home, "--skip-external")
-            self.assertEqual(json.loads(config.read_text())["models"], unattended_models, "a bare run keeps the profile")
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(unattended_models), "a bare run keeps the profile")
             run_script("install.sh", home, "--skip-external", "--profile", "default")
-            self.assertEqual(json.loads(config.read_text())["models"], self.repo_models)
+            self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(self.repo_models))
 
 
 class RemovedModelProfileTests(unittest.TestCase):

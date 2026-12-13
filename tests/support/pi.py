@@ -1,5 +1,7 @@
 """Paths, the installer scripts, and a fake npm install for the installer tests."""
 
+from __future__ import annotations
+
 import atexit
 import os
 import shutil
@@ -11,6 +13,15 @@ ROOT = Path(__file__).resolve().parents[2]
 PI_TARGET = ROOT / "scripts/pi-target.py"
 PINS = ROOT / "scripts/pi_root/pins.py"
 FAKE_NPM = Path(__file__).resolve().with_name("fake_npm.py")
+
+
+def expected_host_models(source: dict) -> dict:
+    """Only role arrays become comma-separated strings; task arrays stay intact."""
+    agents = dict(source["agents"])
+    for role, value in agents.items():
+        if isinstance(value, list):
+            agents[role] = ", ".join(value)
+    return {**source, "agents": agents}
 
 
 def fake_npm_install(args: list[str]) -> None:

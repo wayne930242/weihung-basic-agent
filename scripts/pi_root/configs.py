@@ -7,7 +7,7 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
-from .context import Context, ModelsOverride, State
+from .context import Context, ModelSource, State
 from .jsonfile import read_json, write_json
 from .managed import record_keys, remember_keys, restore_keys, restore_nested, restore_value
 from . import unattended
@@ -110,19 +110,16 @@ def retire_model_profile(ctx: Context) -> None:
         state.pop(key, None)
 
 
-def models_source(ctx: Context) -> Path:
-    return HERDR_MODELS_UNATTENDED if unattended.is_unattended(ctx.profile) else HERDR_MODELS
-
-
-def load_models_override(state: State, path: Path | None, clear: bool) -> ModelsOverride | None:
-    """Read and validate the host's chosen file before any install step writes to the home."""
-    if clear:
-        return None
-    if path is None:
-        if not (saved := state.get("herdr_models_file")):
-            return None
+def load_models(state: State, path: Path | None, clear: bool, profile: str | None) -> ModelSource:
+    """Validate the selected override or shared profile before any install step writes to the home."""
+    if not clear and path is None and (saved := state.get("herdr_models_file")):
         path = Path(saved)
-    path = path.expanduser().absolute()
+    is_override = path is not None
+    if path is None:
+        profile = profile or state.get("profile", unattended.DEFAULT)
+        path = HERDR_MODELS_UNATTENDED if unattended.is_unattended(profile) else HERDR_MODELS
+    else:
+        path = path.expanduser().absolute()
     if not path.is_file():
         raise ValueError(f"models file {path} does not exist or is not a regular file; "
                          "pass --models-file PATH to replace it or --no-models-file to clear it")
@@ -151,9 +148,9 @@ def load_models_override(state: State, path: Path | None, clear: bool) -> Models
         if not isinstance(models[key], dict):
             raise ValueError(f"models file {path}: {key} must be an object")
     # The shared models tests require the default and unattended files to list the same roles and tasks.
-    shared = read_json(HERDR_MODELS_UNATTENDED)
+    shared = read_json(HERDR_MODELS_UNATTENDED) if is_override else None
     for role, model in models["agents"].items():
-        if role not in shared["agents"]:
+        if shared is not None and role not in shared["agents"]:
             raise ValueError(f"models file {path}: agents.{role} is not a supported role")
         if isinstance(model, list):
             if not model:
@@ -162,12 +159,12 @@ def load_models_override(state: State, path: Path | None, clear: bool) -> Models
         else:
             require_model_id(model, f"agents.{role}")
     for task, candidates in models["tasks"].items():
-        if task not in shared["tasks"]:
+        if shared is not None and task not in shared["tasks"]:
             raise ValueError(f"models file {path}: tasks.{task} is not a supported task category")
         if not isinstance(candidates, list) or not candidates:
             raise ValueError(f"models file {path}: tasks.{task} must be a nonempty array")
         require_candidates(candidates, f"tasks.{task}")
-    return ModelsOverride(path, models)
+    return ModelSource(path, models, is_override)
 
 
 def host_models(models: dict) -> dict:
@@ -180,23 +177,24 @@ def host_models(models: dict) -> dict:
 
 def apply_herdr_models(ctx: Context) -> None:
     """Write the host override or profile's shared models; a hand edit since the last install stops the run."""
+    source = ctx.model_source
+    if source is None:
+        raise ValueError("missing validated model source")
     retire_model_profile(ctx)
     state = ctx.state
     config = read_json(ctx.herdr_config_path)
-    override = ctx.models_override
-    source = override.path if override else models_source(ctx)
-    desired = host_models(override.models if override else read_json(source))
+    desired = host_models(source.models)
     current = config.get("models")
     edited = current not in (None, desired, state.get("installed_herdr_models"))
     if edited and not ctx.force:
-        raise ValueError(f"{ctx.herdr_config_path} `models` differs from {source}; move the change into the "
+        raise ValueError(f"{ctx.herdr_config_path} `models` differs from {source.path}; move the change into the "
                          "source file, or rerun with --force to replace it")
     state.setdefault("previous_herdr_models", deepcopy(current))
     config["models"] = desired
     write_json(ctx.herdr_config_path, config)
     state["installed_herdr_models"] = deepcopy(desired)
-    if override:
-        state["herdr_models_file"] = str(override.path)
+    if source.is_override:
+        state["herdr_models_file"] = str(source.path)
     else:
         state.pop("herdr_models_file", None)
 
