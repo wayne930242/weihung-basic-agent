@@ -60,7 +60,7 @@ PACKAGES = [
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.1.2",
     "npm:cc-safety-net@2.9.6",
-    "npm:pi-codex-image-gen@0.3.3",
+    "npm:pi-codex-image-gen@0.3.4",
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
     # show_doc: documents in the browser, answers back as messages; it replaced pi-herdr-doc-review (same tool name).
@@ -76,9 +76,9 @@ PACKAGES = [
     "npm:pi-evals@0.14.0",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.7.0",
-    "npm:@narumitw/pi-goal@0.57.0",
+    "npm:@narumitw/pi-goal@0.58.1",
     # Named provider OAuth accounts (several Codex logins, like cc switch for Claude); switching is manual, never automatic rotation.
-    "npm:@narumitw/pi-accounts@0.54.12",
+    "npm:@narumitw/pi-accounts@0.54.13",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.48.0",
     # Directory layers: a trusted folder with .pi/layer.json gives its skills, prompts, context, path-scoped rules and MCP servers
