@@ -58,8 +58,13 @@ def user_monitor(ctx: Context, current: list[Package]) -> Package | None:
     saved = [p for p in ctx.state.get("previous_packages", []) if package_id(p, ctx.agent_dir) in MONITOR_IDS]
     where = str(ctx.settings_path) if ctx.first_install else f"previous_packages in {ctx.home / MARKER}"
     if not saved:
-        saved = [p for p in [*current, *ctx.state.get("retired_packages", [])]
-                 if p not in (LEGACY_MONITOR_PIN, MONITOR_PACKAGE) and package_id(p, ctx.agent_dir) in MONITOR_IDS]
+        # The fork pin can advance before the next install. Basic writes strings, never filtered objects.
+        for package in [*current, *ctx.state.get("retired_packages", [])]:
+            identity = package_id(package, ctx.agent_dir)
+            if identity == UPSTREAM_MONITOR and package != LEGACY_MONITOR_PIN:
+                saved.append(package)
+            elif identity == FORK_MONITOR and isinstance(package, dict):
+                saved.append(package)
         where = str(ctx.settings_path)
     if len({package_id(p, ctx.agent_dir) for p in saved}) > 1:
         raise ValueError(f"{UPSTREAM_MONITOR} and {FORK_MONITOR} register the same tools; keep only one in {where} and retry")

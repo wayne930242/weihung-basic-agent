@@ -87,6 +87,25 @@ class MonitorSwitchTests(unittest.TestCase):
                     else:
                         run.assert_called_once_with(["pi", "remove", self.upstream], self.home)
 
+    def test_uninstall_after_a_fork_pin_bump_still_removes_the_earlier_managed_pin(self) -> None:
+        prefix, patch = self.replacement.rsplit(".", 1)
+        bumped = f"{prefix}.{int(patch) + 1}"
+        pins = [bumped if p == self.replacement else p for p in packages.PACKAGES]
+        with mock.patch.object(packages, "MONITOR_PACKAGE", bumped), mock.patch.object(packages, "PACKAGES", pins):
+            for skip_external in (False, True):
+                for previous in ([], [self.replacement]):
+                    with self.subTest(skip_external=skip_external, previous=previous):
+                        self.settings.write_text(json.dumps({"packages": [self.replacement]}))
+                        ctx = Context(self.home, {"previous_packages": previous, "retired_packages": [],
+                                                  "integration_installed": False}, skip_external)
+                        with mock.patch.object(external, "run") as run:
+                            packages.restore(ctx)
+                        self.assertEqual(self.monitors(), previous)
+                        if previous or skip_external:
+                            run.assert_not_called()
+                        else:
+                            run.assert_called_once_with(["pi", "remove", bumped], self.home)
+
     def test_uninstall_preserves_the_users_upstream_spec_and_filters(self) -> None:
         custom = {"source": "npm:pi-loop-monitor@0.2.7", "extensions": ["mine.ts"]}
         for previous, active, expected in (([self.upstream], [self.upstream], self.upstream),
