@@ -12,6 +12,7 @@ from .jsonfile import read_json, write_json
 from .paths import (
     ANCHORLOOP_ROOT_VARIABLE,
     LOCAL_PACKAGE,
+    MARKER,
     optional_plugins,
     overlay_root,
 )
@@ -44,6 +45,25 @@ def package_id(value: Package, agent_dir: Path) -> str:
     if source.startswith("git:"):
         return source
     return str((agent_dir / source).resolve())
+
+
+# The only upstream pin basic wrote. A different version or a settings object can be a user's own edit.
+LEGACY_MONITOR_PIN = f"{UPSTREAM_MONITOR}@0.2.8"
+FORK_MONITOR = package_id(MONITOR_PACKAGE, Path())
+MONITOR_IDS = {UPSTREAM_MONITOR, FORK_MONITOR}
+
+
+def user_monitor(ctx: Context, current: list[Package]) -> Package | None:
+    """Return the original monitor, or a custom declaration added after install."""
+    saved = [p for p in ctx.state.get("previous_packages", []) if package_id(p, ctx.agent_dir) in MONITOR_IDS]
+    where = str(ctx.settings_path) if ctx.first_install else f"previous_packages in {ctx.home / MARKER}"
+    if not saved:
+        saved = [p for p in [*current, *ctx.state.get("retired_packages", [])]
+                 if p not in (LEGACY_MONITOR_PIN, MONITOR_PACKAGE) and package_id(p, ctx.agent_dir) in MONITOR_IDS]
+        where = str(ctx.settings_path)
+    if len({package_id(p, ctx.agent_dir) for p in saved}) > 1:
+        raise ValueError(f"{UPSTREAM_MONITOR} and {FORK_MONITOR} register the same tools; keep only one in {where} and retry")
+    return saved[0] if saved else None
 
 
 def unique_packages(values: list[Package], agent_dir: Path) -> list[Package]:
@@ -167,9 +187,10 @@ def plan(ctx: Context) -> None:
         elif key in state:
             ctx.gone_plugins.append(state.pop(key))
     state["overlay_plugins"] = list(declared)
-    settings = read_json(ctx.settings_path)
-    state["previous_packages"] = state.get("previous_packages", list(settings.get("packages", [])))
-    state.setdefault("retired_packages", [package for package in settings.get("packages", []) if obsolete_pin(package)])
+    current = read_json(ctx.settings_path).get("packages", [])
+    state.setdefault("previous_packages", current)
+    user_monitor(ctx, current)
+    state.setdefault("retired_packages", [package for package in current if obsolete_pin(package)])
     state.setdefault("integration_installed", not ctx.first_install)
 
 
@@ -225,21 +246,28 @@ def install_pins(ctx: Context, pinned: list[Package]) -> None:
     """Switch monitors before pi can persist the fork alongside the upstream package."""
     settings = read_json(ctx.settings_path)
     current = settings.get("packages", [])
-    if MONITOR_PACKAGE in pinned and any(package_id(p, ctx.agent_dir) == UPSTREAM_MONITOR for p in current):
-        # pi install updates by npm name. Give it just the new name, keeping the old install on disk
-        # until the fork succeeds. An interrupted upgrade is safe to retry with either settings list.
-        monitors = {UPSTREAM_MONITOR, package_id(MONITOR_PACKAGE, ctx.agent_dir)}
-        others = [p for p in current if package_id(p, ctx.agent_dir) not in monitors]
+    previous = user_monitor(ctx, current)
+    others: list[Package] = []
+    active: dict[str, tuple[int, Package]] = {}
+    for package in current:
+        identity = package_id(package, ctx.agent_dir)
+        if identity not in MONITOR_IDS:
+            others.append(package)
+        elif identity not in active or package == previous:
+            # Count only unrelated entries: the other monitor won't be reinserted on failure.
+            active[identity] = (len(others), package)
+    if MONITOR_PACKAGE in pinned and UPSTREAM_MONITOR in active:
+        # Roll back to the user's active monitor, otherwise to the old pin still on disk.
+        preferred = package_id(previous, ctx.agent_dir) if previous is not None else UPSTREAM_MONITOR
+        index, rollback = active.get(preferred, active[UPSTREAM_MONITOR])
         write_json(ctx.settings_path, {**settings, "packages": [*others, MONITOR_PACKAGE]})
         try:
             external.run(["pi", "install", MONITOR_PACKAGE], ctx.home)
         except (OSError, subprocess.CalledProcessError, KeyboardInterrupt):
             # Undo only this switch: another session may have saved preferences or installed a package meanwhile.
             latest = read_json(ctx.settings_path)
-            restored = [p for p in latest.get("packages", []) if package_id(p, ctx.agent_dir) not in monitors]
-            for index, package in enumerate(current):
-                if package_id(package, ctx.agent_dir) in monitors:
-                    restored.insert(index, package)
+            restored = [p for p in latest.get("packages", []) if package_id(p, ctx.agent_dir) not in MONITOR_IDS]
+            restored.insert(index, rollback)
             write_json(ctx.settings_path, {**latest, "packages": restored})
             raise
         pinned = [p for p in pinned if p != MONITOR_PACKAGE]
@@ -331,15 +359,21 @@ def apply(ctx: Context) -> None:
 def restore(ctx: Context) -> None:
     """Remove what install added and put back the packages and tools the user had before it."""
     home, state, agent_dir, settings_path = ctx.home, ctx.state, ctx.agent_dir, ctx.settings_path
+    installed = read_json(settings_path).get("packages", [])
+    monitor = user_monitor(ctx, installed)
     resources.uninstall_ported_resources(home, state)
     previous_packages = state.get("previous_packages", [])
-    previous_ids = {package_id(value, agent_dir) for value in previous_packages}
+    prior = {package_id(value, agent_dir): value for value in previous_packages}
+    if monitor is not None:
+        prior[package_id(monitor, agent_dir)] = monitor
     # A pi-herdr-agents checkout an install recorded before it was retired goes too, when no install has run since to remove it.
     managed_packages = owned_packages(state) + local_packages(state) + ([state["herdr_agents"]] if state.get("herdr_agents") else [])
+    # A failed switch leaves the old pin in settings even though it is no longer in PACKAGES.
+    managed_packages.append(LEGACY_MONITOR_PIN)
     optional = [state[key] for key in plugin_keys(state) if state.get(key)]
-    owned = {package_id(value, agent_dir) for value in managed_packages} - previous_ids
+    owned = {package_id(value, agent_dir) for value in managed_packages} - prior.keys()
     if not ctx.skip_external:
-        installed_ids = {package_id(value, agent_dir) for value in read_json(settings_path).get("packages", [])}
+        installed_ids = {package_id(value, agent_dir) for value in installed}
         for package in managed_packages:
             identity = package_id(package, agent_dir)
             if identity in owned and identity in installed_ids:
@@ -360,13 +394,15 @@ def restore(ctx: Context) -> None:
                 external.run(["npm", "uninstall", "-g", npm_name(spec)], home)
     settings = read_json(settings_path)
     # A package the user declared before install keeps the spec they wrote, not the pinned one.
-    prior = {package_id(value, agent_dir): value for value in previous_packages}
     settings["packages"] = [prior.get(package_id(package, agent_dir), package) for package in settings.get("packages", [])
                             if package_id(package, agent_dir) not in owned]
-    # Older markers predate retirement of the monitor. Restore a user's original spec, never an old managed pin.
-    dropped_ids = {package_id(package, agent_dir) for package in profile_dropped(state)} | {UPSTREAM_MONITOR}
+    # Retirement may have captured the managed pin. Restore only the user's monitor, with its filters.
+    retired = [p for p in state.get("retired_packages", []) if package_id(p, agent_dir) != UPSTREAM_MONITOR]
+    dropped_ids = {package_id(package, agent_dir) for package in profile_dropped(state)}
     displaced = [package for package in previous_packages if package_id(package, agent_dir) in dropped_ids]
-    for package in [*state.get("retired_packages", []), *displaced]:
+    if UPSTREAM_MONITOR in prior:
+        displaced.append(prior[UPSTREAM_MONITOR])
+    for package in [*retired, *displaced]:
         if package not in settings["packages"]:
             if not ctx.skip_external:
                 external.run(["pi", "install", package_source(package)], home)
