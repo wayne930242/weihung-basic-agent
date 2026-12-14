@@ -20,10 +20,12 @@ from .pins import (
     ANCHORLOOP_PACKAGE,
     CLAUDE_RULES_PACKAGE,
     HERDR_PLUGINS,
+    MONITOR_PACKAGE,
     PACKAGES,
     PINNED_GIT,
     PLAYWRITER,
     RETIRED_SOURCES,
+    UPSTREAM_MONITOR,
 )
 
 Package = str | dict
@@ -57,6 +59,9 @@ def unique_packages(values: list[Package], agent_dir: Path) -> list[Package]:
 
 def obsolete_pin(value: Package) -> bool:
     source = package_source(value)
+    if source.startswith("npm:"):
+        # A version suffix is part of the spec, but a name such as pi-loop-monitor-extra is a different package.
+        return package_id(value, Path()) in RETIRED_SOURCES
     return (any(source.startswith(prefixes) and source != current for current, prefixes in PINNED_GIT.items())
             or source.startswith(RETIRED_SOURCES))
 
@@ -216,6 +221,32 @@ def install_herdr_plugins(ctx: Context) -> None:
         external.run(["herdr", "plugin", "install", repo, "--ref", ref, "--yes"], ctx.home)
 
 
+def install_pins(ctx: Context, pinned: list[Package]) -> None:
+    """Switch monitors before pi can persist the fork alongside the upstream package."""
+    settings = read_json(ctx.settings_path)
+    current = settings.get("packages", [])
+    if MONITOR_PACKAGE in pinned and any(package_id(p, ctx.agent_dir) == UPSTREAM_MONITOR for p in current):
+        # pi install updates by npm name. Give it just the new name, keeping the old install on disk
+        # until the fork succeeds. An interrupted upgrade is safe to retry with either settings list.
+        monitors = {UPSTREAM_MONITOR, package_id(MONITOR_PACKAGE, ctx.agent_dir)}
+        others = [p for p in current if package_id(p, ctx.agent_dir) not in monitors]
+        write_json(ctx.settings_path, {**settings, "packages": [*others, MONITOR_PACKAGE]})
+        try:
+            external.run(["pi", "install", MONITOR_PACKAGE], ctx.home)
+        except (OSError, subprocess.CalledProcessError, KeyboardInterrupt):
+            # Undo only this switch: another session may have saved preferences or installed a package meanwhile.
+            latest = read_json(ctx.settings_path)
+            restored = [p for p in latest.get("packages", []) if package_id(p, ctx.agent_dir) not in monitors]
+            for index, package in enumerate(current):
+                if package_id(package, ctx.agent_dir) in monitors:
+                    restored.insert(index, package)
+            write_json(ctx.settings_path, {**latest, "packages": restored})
+            raise
+        pinned = [p for p in pinned if p != MONITOR_PACKAGE]
+    for package in pinned:
+        external.run(["pi", "install", package_source(package)], ctx.home)
+
+
 def apply(ctx: Context) -> None:
     """Install pi, its tools, and every owned package, then write the package list in the order pi expects."""
     home, state, agent_dir, settings_path = ctx.home, ctx.state, ctx.agent_dir, ctx.settings_path
@@ -244,8 +275,7 @@ def apply(ctx: Context) -> None:
         ctx.save()
         retire_herdr_web_ui(ctx)
         install_herdr_plugins(ctx)
-        for package in pinned:
-            external.run(["pi", "install", package_source(package)], home)
+        install_pins(ctx, pinned)
         for package in state["retired_packages"]:
             settings = read_json(settings_path)
             if package not in settings.get("packages", []):
@@ -333,8 +363,8 @@ def restore(ctx: Context) -> None:
     prior = {package_id(value, agent_dir): value for value in previous_packages}
     settings["packages"] = [prior.get(package_id(package, agent_dir), package) for package in settings.get("packages", [])
                             if package_id(package, agent_dir) not in owned]
-    # A package the user had before install and the profile shed comes back with the rest.
-    dropped_ids = {package_id(package, agent_dir) for package in profile_dropped(state)}
+    # Older markers predate retirement of the monitor. Restore a user's original spec, never an old managed pin.
+    dropped_ids = {package_id(package, agent_dir) for package in profile_dropped(state)} | {UPSTREAM_MONITOR}
     displaced = [package for package in previous_packages if package_id(package, agent_dir) in dropped_ids]
     for package in [*state.get("retired_packages", []), *displaced]:
         if package not in settings["packages"]:
