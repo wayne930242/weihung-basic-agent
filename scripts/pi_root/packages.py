@@ -372,6 +372,22 @@ def apply(ctx: Context) -> None:
     state.pop("latest_displaced")
 
 
+def restore_installs(ctx: Context, pending: list[Package]) -> None:
+    """Pi writes settings on each install. Publish the user's Jev filters only after every install succeeds."""
+    settings = read_json(ctx.settings_path)
+    current = settings.get("packages", [])
+    jev = {package_id(JEV_ORIGINAL, ctx.agent_dir), package_id(JEV_SOURCE, ctx.agent_dir), JEV_RETIRED}
+    # Disable present checkouts as well as sources about to be added. Pi retains those filters on ref changes.
+    sources = {package_id(value, ctx.agent_dir): package_source(value) for value in [*current, *pending]
+               if package_id(value, ctx.agent_dir) in jev}
+    if sources:
+        settings["packages"] = [value for value in current if package_id(value, ctx.agent_dir) not in jev]
+        settings["packages"].extend({"source": source, "extensions": []} for source in sources.values())
+        write_json(ctx.settings_path, settings)
+    for value in pending:
+        external.run(["pi", "install", package_source(value)], ctx.home)
+
+
 def restore(ctx: Context) -> None:
     """Remove what install added and put back the packages and tools the user had before it."""
     home, state, agent_dir, settings_path = ctx.home, ctx.state, ctx.agent_dir, ctx.settings_path
@@ -382,8 +398,12 @@ def restore(ctx: Context) -> None:
     managed_packages = owned_packages(state) + local_packages(state) + ([state["herdr_agents"]] if state.get("herdr_agents") else [])
     optional = [state[key] for key in plugin_keys(state) if state.get(key)]
     owned = {package_id(value, agent_dir) for value in managed_packages} - prior.keys()
+    pending: list[Package] = []
+    fork = package_id(JEV_SOURCE, agent_dir)
     if not ctx.skip_external:
-        installed_ids = {package_id(value, agent_dir) for value in read_json(settings_path).get("packages", [])}
+        current = read_json(settings_path).get("packages", [])
+        installed_ids = {package_id(value, agent_dir) for value in current}
+        disabled = {package_id(value, agent_dir) for value in current if isinstance(value, dict) and value.get("extensions") == []}
         for package in managed_packages:
             identity = package_id(package, agent_dir)
             if identity in owned and identity in installed_ids:
@@ -402,10 +422,12 @@ def restore(ctx: Context) -> None:
         for spec, preinstalled in GLOBAL_CLIS:
             if not state.get(preinstalled, True):
                 external.run(["npm", "uninstall", "-g", npm_name(spec)], home)
-        # Pi shares a checkout across refs. Restore its revision as well as the user's declaration.
+        # Git refs share a checkout. A disabled Jev declaration may also be a seed from an interrupted restore.
         for identity, value in prior.items():
-            if identity in installed_ids and identity in PINNED_GIT and package_source(value) != PINNED_GIT[identity]:
-                external.run(["pi", "install", package_source(value)], home)
+            changed_ref = identity in PINNED_GIT and package_source(value) != PINNED_GIT[identity]
+            seeded = identity in (fork, JEV_RETIRED) and identity in disabled
+            if identity in installed_ids and (changed_ref or seeded):
+                pending.append(value)
     settings = read_json(settings_path)
     # A package the user declared before install keeps the spec they wrote, not the pinned one.
     settings["packages"] = [prior.get(package_id(package, agent_dir), package) for package in settings.get("packages", [])
@@ -413,19 +435,14 @@ def restore(ctx: Context) -> None:
     # Preparation can leave the fork absent until pi install succeeds. The first original declaration
     # takes precedence over any shadowed alias recorded as retired, just as it did in pi.
     dropped_ids = {package_id(package, agent_dir) for package in profile_dropped(state)}
-    fork = package_id(JEV_SOURCE, agent_dir)
     displaced = [value for identity, value in prior.items() if identity == fork or identity in dropped_ids]
     restored = {package_id(value, agent_dir) for value in settings["packages"]}
     for package in unique_packages([*displaced, *state.get("retired_packages", [])], agent_dir):
         if package_id(package, agent_dir) not in restored:
-            if not ctx.skip_external:
-                if package_id(package, agent_dir) == fork:
-                    # Keep the checkout disabled until pi has restored the effective ref and filters.
-                    current = read_json(settings_path)
-                    current.setdefault("packages", []).append({"source": package_source(package), "extensions": []})
-                    write_json(settings_path, current)
-                external.run(["pi", "install", package_source(package)], home)
+            pending.append(package)
             settings["packages"].append(package)
+    if pending and not ctx.skip_external:
+        restore_installs(ctx, pending)
     settings["packages"] = unique_packages(
         [package for package in previous_packages if package in settings["packages"]] + settings["packages"], agent_dir
     )
