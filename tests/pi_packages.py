@@ -194,14 +194,15 @@ class PackageTests(unittest.TestCase):
 
     def test_interrupted_restore_keeps_jev_disabled_until_the_prior_filters_are_written(self) -> None:
         old = "git:github.com/wayne930242/pi-jev-compaction@old"
-        for disabled in (old, JEV_SCOPED):
+        for disabled, stop in ((old, JEV_SCOPED), (JEV_SCOPED, JEV_SCOPED), (old, old)):
             prior = [{"source": p, "extensions": []} if p == disabled else p for p in (old, JEV_SCOPED, "npm:pi-lens")]
-            with self.subTest(disabled=disabled), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(disabled=disabled, stop=stop), tempfile.TemporaryDirectory() as directory:
                 ctx = Context(Path(directory), {"profile": "unattended"}, profile="unattended")
                 ctx.agent_dir.mkdir(parents=True)
                 ctx.settings_path.write_text(json.dumps({"packages": prior}))
                 packages.plan(ctx)
                 snapshots = []
+                installs = []
                 stop_after = JEV_FORK
 
                 def interrupt(args: list[str], home: Path) -> None:
@@ -210,6 +211,7 @@ class PackageTests(unittest.TestCase):
                     active = pi_settings_write(ctx, args)
                     if args[1] == "install":
                         snapshots.append(active)
+                        installs.append(args[2])
                         if args[2] == stop_after:
                             raise OSError("after settings write")
 
@@ -219,7 +221,7 @@ class PackageTests(unittest.TestCase):
                         packages.apply(ctx)
                     self.assertEqual(snapshots[-1], [JEV_FORK])
                     snapshots.clear()
-                    stop_after = JEV_SCOPED
+                    stop_after = stop
                     with self.assertRaisesRegex(OSError, "after settings write"):
                         packages.restore(ctx)
                     self.assertTrue(snapshots)
@@ -227,6 +229,7 @@ class PackageTests(unittest.TestCase):
                     stop_after = ""
                     packages.restore(ctx)
                     self.assertFalse(any(snapshots), snapshots)
+                    self.assertIn(JEV_SCOPED, installs, "a disabled settings seed is not an installed package")
                     self.assertEqual(json.loads(ctx.settings_path.read_text())["packages"], prior)
 
     def test_jev_fork_stays_out_of_automatic_bumps(self) -> None:
