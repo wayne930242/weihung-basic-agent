@@ -79,9 +79,13 @@ class PackageTests(unittest.TestCase):
         aliases = [f"https://github.com/{repo}", f"git:github.com/{repo}.git@old",
                    {"source": f"git:git@github.com:{repo}.git@old"}, f"ssh://git@github.com/{repo}.git@old",
                    f"git:https://github.com/{repo}.git#old", f"git:github:{repo}@old", f"git:{repo}",
-                   f"git:github.com:{repo}.git@old", f"ssh://git@github.com:{repo}.git", f"git://github.com/{repo}.git"]
+                   f"git:github.com:{repo}.git@old", f"ssh://git@github.com:{repo}.git", f"git://github.com/{repo}.git",
+                   f"git:HTTPS://github.com/{repo}.git@old", "https://github.com/wayne930242/./pi-jev-compaction.git@old",
+                   f"https://github.com/other/%2E%2e/{repo}.git@old", f"git:github.com/other/../{repo}@old"]
         other = [f"https://git.example.org/{repo}.git", "git:github.com/another/pi-jev-compaction",
-                 {"source": f"https://github.com/{repo}-extra.git", "extensions": []}, f"./{repo}"]
+                 {"source": f"https://github.com/{repo}-extra.git", "extensions": []}, f"./{repo}",
+                 # Pi's isLocalPath runs first and only recognizes lowercase protocol prefixes.
+                 f"HTTPS://github.com/{repo}.git@old", "https://github.com/wayne930242//pi-jev-compaction.git@old"]
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             settings = home / ".pi/agent/settings.json"
@@ -105,6 +109,31 @@ class PackageTests(unittest.TestCase):
                 packages.restore(ctx)
             run.assert_called_once_with(["pi", "install", first["source"]], ctx.home)
             self.assertEqual(json.loads(ctx.settings_path.read_text())["packages"], [first])
+
+    def test_interruption_before_fork_hides_stale_checkout_and_restores_effective_source(self) -> None:
+        filtered = {"source": JEV_FORK, "extensions": []}
+        old = "git:github.com/wayne930242/pi-jev-compaction@old"
+        for prior in ([filtered], [filtered, old], [old, JEV_FORK]):
+            with self.subTest(prior=prior), tempfile.TemporaryDirectory() as directory:
+                ctx = Context(Path(directory), {"profile": "unattended"}, profile="unattended")
+                ctx.agent_dir.mkdir(parents=True)
+                ctx.settings_path.write_text(json.dumps({"packages": prior}))
+                packages.plan(ctx)
+
+                def stop_before_pin(args: list[str], home: Path) -> None:
+                    if args[:2] == ["pi", "install"]:
+                        raise OSError("before fork")
+
+                with mock.patch.object(external, "run", stop_before_pin), mock.patch.object(external, "require"), \
+                        mock.patch.object(external, "capture", return_value=""), self.assertRaisesRegex(OSError, "before fork"):
+                    packages.apply(ctx)
+                interrupted = json.loads(ctx.settings_path.read_text())["packages"]
+                self.assertEqual(interrupted, [JEV_ORIGINAL])
+                with mock.patch.object(external, "run") as run:
+                    packages.restore(ctx)
+                self.assertEqual(json.loads(ctx.settings_path.read_text()).get("packages", []), [prior[0]])
+                installs = [call.args[0][2] for call in run.call_args_list if call.args[0][:2] == ["pi", "install"]]
+                self.assertEqual(installs, [packages.package_source(prior[0])])
 
     def test_interrupted_external_install_never_enables_two_jev_extensions(self) -> None:
         original = JEV_ORIGINAL["source"]
