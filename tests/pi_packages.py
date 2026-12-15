@@ -31,6 +31,26 @@ def anchorloop_entries(installed: list[packages.Package]) -> list[packages.Packa
             in {"aaaav", "anchorloop", "npm:pi-aaaav", "npm:pi-anchorloop"}]
 
 
+def pi_settings_write(ctx: Context, args: list[str]) -> list[packages.Package]:
+    """Apply pi's first-match update with filter retention and report active compaction extensions."""
+    data = json.loads(ctx.settings_path.read_text())
+    entries = data.setdefault("packages", [])
+    source = args[2]
+    identity = packages.package_id(source, ctx.agent_dir)
+    if args[1] == "remove":
+        entries[:] = [p for p in entries if packages.package_id(p, ctx.agent_dir) != identity]
+    else:
+        for i, entry in enumerate(entries):
+            if packages.package_id(entry, ctx.agent_dir) == identity:
+                entries[i] = {**entry, "source": source} if isinstance(entry, dict) else source
+                break
+        else:
+            entries.append(source)
+    ctx.settings_path.write_text(json.dumps(data))
+    return [p for p in entries if "pi-jev-compaction" in packages.package_source(p)
+            and not (isinstance(p, dict) and p.get("extensions") == [])]
+
+
 class PackageTests(unittest.TestCase):
     def test_install_loads_basic_ttsr_without_loading_anchorloops_copy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -157,24 +177,9 @@ class PackageTests(unittest.TestCase):
                         return
                     if JEV_FORK in installed:
                         raise OSError("interrupted after fork")
-                    data = json.loads(settings.read_text())
-                    entries = data["packages"]
-                    source = args[2]
-                    # Pi updates the first matching source in place, retaining object filters, or appends a string.
-                    identity = packages.package_id(source, ctx.agent_dir)
-                    if args[1] == "remove":
-                        entries[:] = [p for p in entries if packages.package_id(p, ctx.agent_dir) != identity]
-                    else:
-                        installed.append(source)
-                        for i, entry in enumerate(entries):
-                            if packages.package_id(entry, ctx.agent_dir) == identity:
-                                entries[i] = {**entry, "source": source} if isinstance(entry, dict) else source
-                                break
-                        else:
-                            entries.append(source)
-                    settings.write_text(json.dumps(data))
-                    snapshots.append([p for p in entries if "pi-jev-compaction" in packages.package_source(p)
-                                      and not (isinstance(p, dict) and p.get("extensions") == [])])
+                    if args[1] == "install":
+                        installed.append(args[2])
+                    snapshots.append(pi_settings_write(ctx, args))
 
                 with mock.patch.object(external, "run", write_like_pi), mock.patch.object(external, "require"), \
                         mock.patch.object(external, "capture", return_value=""), self.assertRaisesRegex(OSError, "after fork"):
@@ -186,6 +191,43 @@ class PackageTests(unittest.TestCase):
                 self.assertIn(JEV_ORIGINAL, remaining)
                 if picks in prior:
                     self.assertIn(picks, remaining)
+
+    def test_interrupted_restore_keeps_jev_disabled_until_the_prior_filters_are_written(self) -> None:
+        old = "git:github.com/wayne930242/pi-jev-compaction@old"
+        for disabled in (old, JEV_SCOPED):
+            prior = [{"source": p, "extensions": []} if p == disabled else p for p in (old, JEV_SCOPED, "npm:pi-lens")]
+            with self.subTest(disabled=disabled), tempfile.TemporaryDirectory() as directory:
+                ctx = Context(Path(directory), {"profile": "unattended"}, profile="unattended")
+                ctx.agent_dir.mkdir(parents=True)
+                ctx.settings_path.write_text(json.dumps({"packages": prior}))
+                packages.plan(ctx)
+                snapshots = []
+                stop_after = JEV_FORK
+
+                def interrupt(args: list[str], home: Path) -> None:
+                    if args[0] != "pi":
+                        return
+                    active = pi_settings_write(ctx, args)
+                    if args[1] == "install":
+                        snapshots.append(active)
+                        if args[2] == stop_after:
+                            raise OSError("after settings write")
+
+                with mock.patch.object(external, "run", interrupt), mock.patch.object(external, "require"), \
+                        mock.patch.object(external, "capture", return_value=""):
+                    with self.assertRaisesRegex(OSError, "after settings write"):
+                        packages.apply(ctx)
+                    self.assertEqual(snapshots[-1], [JEV_FORK])
+                    snapshots.clear()
+                    stop_after = JEV_SCOPED
+                    with self.assertRaisesRegex(OSError, "after settings write"):
+                        packages.restore(ctx)
+                    self.assertTrue(snapshots)
+                    self.assertFalse(any(snapshots), snapshots)
+                    stop_after = ""
+                    packages.restore(ctx)
+                    self.assertFalse(any(snapshots), snapshots)
+                    self.assertEqual(json.loads(ctx.settings_path.read_text())["packages"], prior)
 
     def test_jev_fork_stays_out_of_automatic_bumps(self) -> None:
         import runpy
