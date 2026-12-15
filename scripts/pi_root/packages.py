@@ -37,6 +37,19 @@ def package_source(value: Package) -> str:
     return value["source"] if isinstance(value, dict) else value
 
 
+def git_url_path(path: str) -> str:
+    """Match URL dot segments, including encoded dots, without merging distinct empty segments."""
+    parts: list[str] = []
+    for part in path.split("/"):
+        decoded = unquote(part)
+        if decoded == "..":
+            if parts:
+                parts.pop()
+        elif decoded != ".":
+            parts.append(part)
+    return "/".join(parts).lstrip("/")
+
+
 def git_id(source: str) -> str | None:
     """Pi keys Git packages by host/path, independent of transport, credentials and ref."""
     source = source.strip()
@@ -59,7 +72,7 @@ def git_id(source: str) -> str | None:
     except ValueError:
         return None
     host = parsed.hostname
-    path = parsed.path.lstrip("/").partition("@")[0]
+    path = git_url_path(parsed.path).partition("@")[0]
     if host in ("github.com", "www.github.com"):
         host = "github.com"
         # Hosted SSH shorthand can put the owner after a colon instead of a slash.
@@ -263,7 +276,8 @@ def prepare_jev(ctx: Context) -> None:
     retired = None
     for entry in settings.get("packages", []):
         identity = package_id(entry, ctx.agent_dir)
-        if identity == original or (identity == fork and (entry != JEV_SOURCE or entry in entries)):
+        # Even an exact source may point at an old checkout. Pi persists the fork after checking out its ref.
+        if identity in (original, fork):
             continue
         if identity == JEV_RETIRED:
             retired = package_source(entry)
@@ -388,22 +402,28 @@ def restore(ctx: Context) -> None:
         for spec, preinstalled in GLOBAL_CLIS:
             if not state.get(preinstalled, True):
                 external.run(["npm", "uninstall", "-g", npm_name(spec)], home)
-    settings = read_json(settings_path)
-    # A package the user declared before install keeps the spec they wrote, not the pinned one.
-    if not ctx.skip_external:
         # Pi shares a checkout across refs. Restore its revision as well as the user's declaration.
         for identity, value in prior.items():
             if identity in installed_ids and identity in PINNED_GIT and package_source(value) != PINNED_GIT[identity]:
                 external.run(["pi", "install", package_source(value)], home)
+    settings = read_json(settings_path)
+    # A package the user declared before install keeps the spec they wrote, not the pinned one.
     settings["packages"] = [prior.get(package_id(package, agent_dir), package) for package in settings.get("packages", [])
                             if package_id(package, agent_dir) not in owned]
-    # A package the user had before install and the profile shed comes back with the rest.
+    # Preparation can leave the fork absent until pi install succeeds. The first original declaration
+    # takes precedence over any shadowed alias recorded as retired, just as it did in pi.
     dropped_ids = {package_id(package, agent_dir) for package in profile_dropped(state)}
-    displaced = [package for package in previous_packages if package_id(package, agent_dir) in dropped_ids]
+    fork = package_id(JEV_SOURCE, agent_dir)
+    displaced = [value for identity, value in prior.items() if identity == fork or identity in dropped_ids]
     restored = {package_id(value, agent_dir) for value in settings["packages"]}
-    for package in unique_packages([*state.get("retired_packages", []), *displaced], agent_dir):
+    for package in unique_packages([*displaced, *state.get("retired_packages", [])], agent_dir):
         if package_id(package, agent_dir) not in restored:
             if not ctx.skip_external:
+                if package_id(package, agent_dir) == fork:
+                    # Keep the checkout disabled until pi has restored the effective ref and filters.
+                    current = read_json(settings_path)
+                    current.setdefault("packages", []).append({"source": package_source(package), "extensions": []})
+                    write_json(settings_path, current)
                 external.run(["pi", "install", package_source(package)], home)
             settings["packages"].append(package)
     settings["packages"] = unique_packages(
