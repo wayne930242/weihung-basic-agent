@@ -2,6 +2,8 @@
 
 BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@deecd23be404de4c45bf6a469ef5e69fab5880f7"
 JEV_SOURCE = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
+JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
+JEV_RETIRED = "npm:@lienat/pi-jev-compaction"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
 CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.3"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
@@ -23,7 +25,7 @@ THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": [
 RETIRED_SOURCES = ("git:github.com/wayne930242/pi-antigravity", "npm:pi-antigravity", "npm:pi-herdr-doc-review", "npm:@victor-software-house/pi-curated-themes", "npm:pi-secret-drop", "npm:pi-herdr-agents",
                    "git:github.com/wayne930242/pi-herdr-agents",
                    "git:github.com/wayne930242/straw-boss", "npm:pi-ask-user",
-                   "npm:@lienat/pi-jev-compaction",
+                   JEV_RETIRED,
                    "git:github.com/wayne930242/pi-quotas",
                    # It kept a full gzip copy of the session on every checkpoint with no retention: 192 GB in a month.
                    "npm:@moyai/pi-session-hoarder",
@@ -57,7 +59,7 @@ PACKAGES = [
     "npm:pi-open-tui@0.4.10",
     QUOTAS_SOURCE,
     # The original extension duplicates earlier summaries. Only the adapter filters input for pi's summarizer.
-    {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []},
+    JEV_ORIGINAL,
     JEV_SOURCE,
     # auto-thinking: Jev picks the thinking level per prompt (Claude sessions once, at the first prompt); `/auto-thinking on|off`.
     "npm:pi-jev-picks@0.2.0",

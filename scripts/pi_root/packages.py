@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from . import external, resources, unattended
 from .context import Context, State
@@ -20,6 +21,9 @@ from .pins import (
     ANCHORLOOP_PACKAGE,
     CLAUDE_RULES_PACKAGE,
     HERDR_PLUGINS,
+    JEV_ORIGINAL,
+    JEV_RETIRED,
+    JEV_SOURCE,
     PACKAGES,
     PINNED_GIT,
     PLAYWRITER,
@@ -33,15 +37,50 @@ def package_source(value: Package) -> str:
     return value["source"] if isinstance(value, dict) else value
 
 
+def git_id(source: str) -> str | None:
+    """Pi keys Git packages by host/path, independent of transport, credentials and ref."""
+    source = source.strip()
+    if source.startswith("git:"):
+        url = source[4:].strip()
+        if url.startswith("github:"):
+            url = "//github.com/" + url[7:]
+        elif url.startswith("git@"):
+            url = "//" + url.replace(":", "/", 1)
+        elif "://" not in url and not url.startswith("//"):
+            # Pi accepts both git:owner/repo and git:host/owner/repo.
+            path = url.partition("@")[0].partition("#")[0].rstrip("/")
+            url = ("//github.com/" if path.count("/") == 1 and ":" not in path else "//") + url
+    elif source.startswith(("https://", "http://", "ssh://")):
+        url = source
+    else:
+        return None
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return None
+    host = parsed.hostname
+    path = parsed.path.lstrip("/").partition("@")[0]
+    if host in ("github.com", "www.github.com"):
+        host = "github.com"
+        # Hosted SSH shorthand can put the owner after a colon instead of a slash.
+        suffix = parsed.netloc.rpartition("@")[2].partition(":")[2]
+        if suffix and not suffix.isdigit():
+            path = f"{suffix}/{path}"
+        path = unquote(path).rstrip("/").removesuffix(".git")
+        parts = path.split("/")
+        if len(parts) >= 3 and parts[2] == "tree":
+            path = "/".join(parts[:2])
+    if not host or "/" not in path:
+        return None
+    return f"git:{host}/{path.removesuffix('.git')}"
+
+
 def package_id(value: Package, agent_dir: Path) -> str:
     source = package_source(value)
     if source.startswith("npm:"):
         # Pi identifies npm packages by name, so a pinned spec replaces its unpinned predecessor.
-        spec = source.removeprefix("npm:")
-        return "npm:" + spec[:spec.find("@", 1)] if spec.find("@", 1) > 0 else source
-    if source.startswith("git:"):
-        return source
-    return str((agent_dir / source).resolve())
+        return "npm:" + npm_name(source.removeprefix("npm:").strip())
+    return git_id(source) or str((agent_dir / source).resolve())
 
 
 def unique_packages(values: list[Package], agent_dir: Path) -> list[Package]:
@@ -56,11 +95,8 @@ def unique_packages(values: list[Package], agent_dir: Path) -> list[Package]:
 
 
 def obsolete_pin(value: Package) -> bool:
-    source = package_source(value)
-    if source.startswith("npm:"):
-        return package_id(value, Path()) in RETIRED_SOURCES
-    repo = source.partition("@")[0]
-    return (repo in PINNED_GIT and source != PINNED_GIT[repo]) or source.startswith(RETIRED_SOURCES)
+    identity = package_id(value, Path())
+    return identity in RETIRED_SOURCES or (identity in PINNED_GIT and package_source(value) != PINNED_GIT[identity])
 
 
 KEEP_CHECKOUT = ("git:github.com/wayne930242/pi-herdr-agents",)
@@ -218,6 +254,31 @@ def install_herdr_plugins(ctx: Context) -> None:
         external.run(["herdr", "plugin", "install", repo, "--ref", ref, "--yes"], ctx.home)
 
 
+def prepare_jev(ctx: Context) -> None:
+    """Seed the disabled entry before pi install: pi preserves filters but adds new sources unfiltered."""
+    settings = read_json(ctx.settings_path)
+    original = package_id(JEV_ORIGINAL, ctx.agent_dir)
+    fork = package_id(JEV_SOURCE, ctx.agent_dir)
+    entries: list[Package] = []
+    retired = None
+    for entry in settings.get("packages", []):
+        identity = package_id(entry, ctx.agent_dir)
+        if identity == original or (identity == fork and (entry != JEV_SOURCE or entry in entries)):
+            continue
+        if identity == JEV_RETIRED:
+            retired = package_source(entry)
+            continue
+        entries.append(entry)
+    entries.append(JEV_ORIGINAL)
+    if retired:
+        # Keep the source available to pi remove, but never active alongside the fork.
+        entries.append({"source": retired, "extensions": []})
+    settings["packages"] = entries
+    write_json(ctx.settings_path, settings)
+    if retired:
+        external.run(["pi", "remove", retired], ctx.home)
+
+
 def apply(ctx: Context) -> None:
     """Install pi, its tools, and every owned package, then write the package list in the order pi expects."""
     home, state, agent_dir, settings_path = ctx.home, ctx.state, ctx.agent_dir, ctx.settings_path
@@ -246,6 +307,7 @@ def apply(ctx: Context) -> None:
         ctx.save()
         retire_herdr_web_ui(ctx)
         install_herdr_plugins(ctx)
+        prepare_jev(ctx)
         for package in pinned:
             external.run(["pi", "install", package_source(package)], home)
         for package in state["retired_packages"]:
@@ -253,7 +315,7 @@ def apply(ctx: Context) -> None:
             if package not in settings.get("packages", []):
                 continue
             source = package_source(package)
-            if source.startswith("git:"):
+            if git_id(source):
                 settings["packages"] = [value for value in settings["packages"] if value != package]
                 write_json(settings_path, settings)
             else:
@@ -277,11 +339,6 @@ def apply(ctx: Context) -> None:
         for key in plugin_keys(state):
             if state.get(key):
                 external.run_optional_plugin("install", home, state[key])
-    else:
-        settings = read_json(settings_path)
-        settings["packages"] = [package for package in unique_packages(settings.get("packages", []) + pinned + local_packages(state), agent_dir)
-                                if not obsolete_pin(package)]
-        write_json(settings_path, settings)
     settings = read_json(settings_path)
     current = settings.get("packages", [])
     owned = pinned + local_packages(state)
@@ -305,12 +362,12 @@ def restore(ctx: Context) -> None:
     """Remove what install added and put back the packages and tools the user had before it."""
     home, state, agent_dir, settings_path = ctx.home, ctx.state, ctx.agent_dir, ctx.settings_path
     resources.uninstall_ported_resources(home, state)
-    previous_packages = state.get("previous_packages", [])
-    previous_ids = {package_id(value, agent_dir) for value in previous_packages}
+    previous_packages = unique_packages(state.get("previous_packages", []), agent_dir)
+    prior = {package_id(value, agent_dir): value for value in previous_packages}
     # A pi-herdr-agents checkout an install recorded before it was retired goes too, when no install has run since to remove it.
     managed_packages = owned_packages(state) + local_packages(state) + ([state["herdr_agents"]] if state.get("herdr_agents") else [])
     optional = [state[key] for key in plugin_keys(state) if state.get(key)]
-    owned = {package_id(value, agent_dir) for value in managed_packages} - previous_ids
+    owned = {package_id(value, agent_dir) for value in managed_packages} - prior.keys()
     if not ctx.skip_external:
         installed_ids = {package_id(value, agent_dir) for value in read_json(settings_path).get("packages", [])}
         for package in managed_packages:
@@ -333,14 +390,19 @@ def restore(ctx: Context) -> None:
                 external.run(["npm", "uninstall", "-g", npm_name(spec)], home)
     settings = read_json(settings_path)
     # A package the user declared before install keeps the spec they wrote, not the pinned one.
-    prior = {package_id(value, agent_dir): value for value in previous_packages}
+    if not ctx.skip_external:
+        # Pi shares a checkout across refs. Restore its revision as well as the user's declaration.
+        for identity, value in prior.items():
+            if identity in installed_ids and identity in PINNED_GIT and package_source(value) != PINNED_GIT[identity]:
+                external.run(["pi", "install", package_source(value)], home)
     settings["packages"] = [prior.get(package_id(package, agent_dir), package) for package in settings.get("packages", [])
                             if package_id(package, agent_dir) not in owned]
     # A package the user had before install and the profile shed comes back with the rest.
     dropped_ids = {package_id(package, agent_dir) for package in profile_dropped(state)}
     displaced = [package for package in previous_packages if package_id(package, agent_dir) in dropped_ids]
-    for package in [*state.get("retired_packages", []), *displaced]:
-        if package not in settings["packages"]:
+    restored = {package_id(value, agent_dir) for value in settings["packages"]}
+    for package in unique_packages([*state.get("retired_packages", []), *displaced], agent_dir):
+        if package_id(package, agent_dir) not in restored:
             if not ctx.skip_external:
                 external.run(["pi", "install", package_source(package)], home)
             settings["packages"].append(package)
