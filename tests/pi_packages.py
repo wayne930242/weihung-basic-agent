@@ -43,7 +43,7 @@ class PackageTests(unittest.TestCase):
             manifest = json.loads((ROOT / "package.json").read_text())
             self.assertIn("./pi/extensions/ttsr.ts", manifest["pi"]["extensions"])
 
-    def test_install_enables_only_lienat_jev_compaction_across_upgrades(self) -> None:
+    def test_install_enables_only_the_jev_fork_across_upgrades(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             agent = home / ".pi/agent"
@@ -54,19 +54,30 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(len(entries), 1)
             source = packages.package_source(entries[0])
             self.assertEqual(entries[0], {"source": source, "extensions": []})
-            adapter = "npm:@lienat/pi-jev-compaction@0.1.3"
-            self.assertEqual([entry for entry in fresh["packages"]
-                              if packages.package_id(entry, agent) == "npm:@lienat/pi-jev-compaction"], [adapter])
+            adapter = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
+            self.assertEqual([entry for entry in fresh["packages"] if "pi-jev-compaction" in packages.package_source(entry)],
+                             [entries[0], adapter])
             self.assertTrue(any(isinstance(entry, str) and entry.startswith("npm:pi-jev-picks@") for entry in fresh["packages"]))
 
             custom = {"source": "npm:mine@1.0.0", "extensions": ["tools.ts"]}
-            fresh["packages"].insert(0, custom)
+            fresh["packages"][:0] = [custom, "npm:@lienat/pi-jev-compaction-extra", "git:github.com/wayne930242/pi-jev-compaction-extra"]
             old = [source if entry == entries[0] else entry for entry in fresh["packages"] if entry != adapter]
+            repo = adapter.split("@")[0]
+            old.extend(["npm:@lienat/pi-jev-compaction@0.1.3", repo, {"source": repo + "@old"}])
             settings.write_text(json.dumps({**fresh, "packages": old}))
             for stage in ("upgrade", "reinstall"):
                 with self.subTest(stage=stage):
                     run_script("install.sh", home, "--skip-external")
                     self.assertEqual(json.loads(settings.read_text())["packages"], fresh["packages"])
+
+    def test_jev_fork_stays_out_of_automatic_bumps(self) -> None:
+        import runpy
+        updater = runpy.run_path(str(ROOT / "scripts/pi-pins.py"))
+        pins = updater["collect_pins"]()
+        name = "github.com/wayne930242/pi-jev-compaction"
+        self.assertIn(("git", name), [(pin.kind, pin.name) for pin in pins])
+        self.assertEqual(updater["FORK_BRANCHES"][name], "fix/jev-outbound-text")
+        self.assertFalse({name, "@lienat/pi-jev-compaction"} & {pin.name for pin in updater["select"](pins, [])})
 
     def test_package_identity_ignores_the_npm_version(self):
         agent = Path("/unused")
@@ -235,7 +246,9 @@ class PackageTests(unittest.TestCase):
             agent = home / ".pi/agent"
             agent.mkdir(parents=True)
             settings = agent / "settings.json"
-            settings.write_text(json.dumps({"packages": [old]}))
+            scoped = "npm:@lienat/pi-jev-compaction"
+            settings.write_text(json.dumps({"packages": [old, {"source": scoped},
+                                                       {"source": "git:github.com/wayne930242/pi-jev-compaction@old"}]}))
             removals = []
 
             def fake_run(args, _home):
@@ -252,7 +265,8 @@ class PackageTests(unittest.TestCase):
                     mock.patch.object(resources, "install_statechart"):
                 steps.install(home, skip_external=False, force=False)
             self.assertNotIn(old, json.loads(settings.read_text())["packages"])
-            self.assertNotIn(old, removals)
+            self.assertEqual(removals, [scoped])
+            self.assertNotIn({"source": scoped}, json.loads(settings.read_text())["packages"])
 
     def test_external_install_takes_retired_packages_off_disk(self):
         with tempfile.TemporaryDirectory() as directory:
