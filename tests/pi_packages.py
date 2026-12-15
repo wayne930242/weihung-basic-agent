@@ -43,7 +43,7 @@ class PackageTests(unittest.TestCase):
             manifest = json.loads((ROOT / "package.json").read_text())
             self.assertIn("./pi/extensions/ttsr.ts", manifest["pi"]["extensions"])
 
-    def test_install_disables_only_jev_compaction_and_replaces_the_old_unfiltered_pin(self) -> None:
+    def test_install_enables_only_lienat_jev_compaction_across_upgrades(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             agent = home / ".pi/agent"
@@ -54,11 +54,14 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(len(entries), 1)
             source = packages.package_source(entries[0])
             self.assertEqual(entries[0], {"source": source, "extensions": []})
+            adapter = "npm:@lienat/pi-jev-compaction@0.1.3"
+            self.assertEqual([entry for entry in fresh["packages"]
+                              if packages.package_id(entry, agent) == "npm:@lienat/pi-jev-compaction"], [adapter])
             self.assertTrue(any(isinstance(entry, str) and entry.startswith("npm:pi-jev-picks@") for entry in fresh["packages"]))
 
             custom = {"source": "npm:mine@1.0.0", "extensions": ["tools.ts"]}
             fresh["packages"].insert(0, custom)
-            old = [source if entry == entries[0] else entry for entry in fresh["packages"]]
+            old = [source if entry == entries[0] else entry for entry in fresh["packages"] if entry != adapter]
             settings.write_text(json.dumps({**fresh, "packages": old}))
             for stage in ("upgrade", "reinstall"):
                 with self.subTest(stage=stage):
