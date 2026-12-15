@@ -78,7 +78,8 @@ class PackageTests(unittest.TestCase):
         repo = "wayne930242/pi-jev-compaction"
         aliases = [f"https://github.com/{repo}", f"git:github.com/{repo}.git@old",
                    {"source": f"git:git@github.com:{repo}.git@old"}, f"ssh://git@github.com/{repo}.git@old",
-                   f"git:https://github.com/{repo}.git#old", f"git:github:{repo}@old", f"git:{repo}"]
+                   f"git:https://github.com/{repo}.git#old", f"git:github:{repo}@old", f"git:{repo}",
+                   f"git:github.com:{repo}.git@old", f"ssh://git@github.com:{repo}.git", f"git://github.com/{repo}.git"]
         other = [f"https://git.example.org/{repo}.git", "git:github.com/another/pi-jev-compaction",
                  {"source": f"https://github.com/{repo}-extra.git", "extensions": []}, f"./{repo}"]
         with tempfile.TemporaryDirectory() as directory:
@@ -91,11 +92,26 @@ class PackageTests(unittest.TestCase):
             self.assertEqual([p for p in entries if "pi-jev-compaction" in packages.package_source(p)],
                              [*other, JEV_ORIGINAL, JEV_FORK])
 
+    def test_uninstall_restores_the_first_git_alias_and_its_checkout_once(self) -> None:
+        first = {"source": "https://github.com/wayne930242/pi-jev-compaction.git@first", "extensions": []}
+        prior = [first, "git:github.com/wayne930242/pi-jev-compaction@shadowed"]
+        with tempfile.TemporaryDirectory() as directory:
+            ctx = Context(Path(directory), {"integration_installed": False})
+            ctx.agent_dir.mkdir(parents=True)
+            ctx.settings_path.write_text(json.dumps({"packages": prior}))
+            packages.plan(ctx)
+            ctx.settings_path.write_text(json.dumps({"packages": [JEV_FORK]}))
+            with mock.patch.object(external, "run") as run:
+                packages.restore(ctx)
+            run.assert_called_once_with(["pi", "install", first["source"]], ctx.home)
+            self.assertEqual(json.loads(ctx.settings_path.read_text())["packages"], [first])
+
     def test_interrupted_external_install_never_enables_two_jev_extensions(self) -> None:
         original = JEV_ORIGINAL["source"]
         picks = "npm:pi-jev-picks@0.2.0"
         for stage, prior in [("fresh", []), ("upgrade", [original, picks]),
                              ("scoped", [JEV_ORIGINAL, JEV_SCOPED]), ("retry", [JEV_ORIGINAL, JEV_FORK]),
+                             ("duplicates", [original, JEV_FORK, JEV_FORK, JEV_SCOPED]),
                              ("alias", [{"source": "npm:pi-jev-compaction@old"},
                                         {"source": "https://github.com/wayne930242/pi-jev-compaction.git@old", "extensions": []}])]:
             with self.subTest(stage=stage), tempfile.TemporaryDirectory() as directory:
