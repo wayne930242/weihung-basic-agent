@@ -57,8 +57,10 @@ def unique_packages(values: list[Package], agent_dir: Path) -> list[Package]:
 
 def obsolete_pin(value: Package) -> bool:
     source = package_source(value)
-    return (any(source.startswith(prefixes) and source != current for current, prefixes in PINNED_GIT.items())
-            or source.startswith(RETIRED_SOURCES))
+    if source.startswith("npm:"):
+        return package_id(value, Path()) in RETIRED_SOURCES
+    repo = source.partition("@")[0]
+    return (repo in PINNED_GIT and source != PINNED_GIT[repo]) or source.startswith(RETIRED_SOURCES)
 
 
 KEEP_CHECKOUT = ("git:github.com/wayne930242/pi-herdr-agents",)
@@ -250,11 +252,12 @@ def apply(ctx: Context) -> None:
             settings = read_json(settings_path)
             if package not in settings.get("packages", []):
                 continue
-            if package.startswith("git:"):
+            source = package_source(package)
+            if source.startswith("git:"):
                 settings["packages"] = [value for value in settings["packages"] if value != package]
                 write_json(settings_path, settings)
             else:
-                external.run(["pi", "remove", package], home)
+                external.run(["pi", "remove", source], home)
         for package in read_json(settings_path).get("packages", []):
             if package_id(package, agent_dir) in retired_ids:
                 external.run(["pi", "remove", package_source(package)], home)
