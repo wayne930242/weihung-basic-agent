@@ -11,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from pi_root import external, packages, resources, steps
+from pi_root.context import Context
 from support.pi import ROOT, fake_npm_install, path_without_agy, run_script
 from support.statechart import make_pin
 
@@ -18,6 +19,9 @@ from support.statechart import make_pin
 os.environ["PATH"] = path_without_agy()
 
 
+JEV_FORK = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
+JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
+JEV_SCOPED = "npm:@lienat/pi-jev-compaction@0.1.3"
 ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.15.1"
 ANCHORLOOP_ENTRY = {"source": ANCHORLOOP_SOURCE, "extensions": ["-pi/ttsr.ts"]}
 
@@ -54,7 +58,7 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(len(entries), 1)
             source = packages.package_source(entries[0])
             self.assertEqual(entries[0], {"source": source, "extensions": []})
-            adapter = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
+            adapter = JEV_FORK
             self.assertEqual([entry for entry in fresh["packages"] if "pi-jev-compaction" in packages.package_source(entry)],
                              [entries[0], adapter])
             self.assertTrue(any(isinstance(entry, str) and entry.startswith("npm:pi-jev-picks@") for entry in fresh["packages"]))
@@ -69,6 +73,74 @@ class PackageTests(unittest.TestCase):
                 with self.subTest(stage=stage):
                     run_script("install.sh", home, "--skip-external")
                     self.assertEqual(json.loads(settings.read_text())["packages"], fresh["packages"])
+
+    def test_skip_external_replaces_git_aliases_without_touching_other_repos(self) -> None:
+        repo = "wayne930242/pi-jev-compaction"
+        aliases = [f"https://github.com/{repo}", f"git:github.com/{repo}.git@old",
+                   {"source": f"git:git@github.com:{repo}.git@old"}, f"ssh://git@github.com/{repo}.git@old",
+                   f"git:https://github.com/{repo}.git#old", f"git:github:{repo}@old", f"git:{repo}"]
+        other = [f"https://git.example.org/{repo}.git", "git:github.com/another/pi-jev-compaction",
+                 {"source": f"https://github.com/{repo}-extra.git", "extensions": []}, f"./{repo}"]
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            settings = home / ".pi/agent/settings.json"
+            settings.parent.mkdir(parents=True)
+            settings.write_text(json.dumps({"packages": [*aliases, *other, JEV_FORK]}))
+            run_script("install.sh", home, "--skip-external", "--no-overlay")
+            entries = json.loads(settings.read_text())["packages"]
+            self.assertEqual([p for p in entries if "pi-jev-compaction" in packages.package_source(p)],
+                             [*other, JEV_ORIGINAL, JEV_FORK])
+
+    def test_interrupted_external_install_never_enables_two_jev_extensions(self) -> None:
+        original = JEV_ORIGINAL["source"]
+        picks = "npm:pi-jev-picks@0.2.0"
+        for stage, prior in [("fresh", []), ("upgrade", [original, picks]),
+                             ("scoped", [JEV_ORIGINAL, JEV_SCOPED]), ("retry", [JEV_ORIGINAL, JEV_FORK]),
+                             ("alias", [{"source": "npm:pi-jev-compaction@old"},
+                                        {"source": "https://github.com/wayne930242/pi-jev-compaction.git@old", "extensions": []}])]:
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as directory:
+                ctx = Context(Path(directory), {"profile": "unattended", "retired_packages": []}, profile="unattended")
+                ctx.agent_dir.mkdir(parents=True)
+                settings = ctx.settings_path
+                settings.write_text(json.dumps({"packages": prior}))
+                packages.plan(ctx)
+                snapshots = []
+                installed = []
+
+                def write_like_pi(args: list[str], home: Path) -> None:
+                    if args[0] != "pi":
+                        return
+                    if JEV_FORK in installed:
+                        raise OSError("interrupted after fork")
+                    data = json.loads(settings.read_text())
+                    entries = data["packages"]
+                    source = args[2]
+                    # Pi updates the first matching source in place, retaining object filters, or appends a string.
+                    identity = packages.package_id(source, ctx.agent_dir)
+                    if args[1] == "remove":
+                        entries[:] = [p for p in entries if packages.package_id(p, ctx.agent_dir) != identity]
+                    else:
+                        installed.append(source)
+                        for i, entry in enumerate(entries):
+                            if packages.package_id(entry, ctx.agent_dir) == identity:
+                                entries[i] = {**entry, "source": source} if isinstance(entry, dict) else source
+                                break
+                        else:
+                            entries.append(source)
+                    settings.write_text(json.dumps(data))
+                    snapshots.append([p for p in entries if "pi-jev-compaction" in packages.package_source(p)
+                                      and not (isinstance(p, dict) and p.get("extensions") == [])])
+
+                with mock.patch.object(external, "run", write_like_pi), mock.patch.object(external, "require"), \
+                        mock.patch.object(external, "capture", return_value=""), self.assertRaisesRegex(OSError, "after fork"):
+                    packages.apply(ctx)
+                self.assertIn(original, installed)
+                self.assertTrue(all(len(active) <= 1 for active in snapshots), snapshots)
+                self.assertEqual(snapshots[-1], [JEV_FORK])
+                remaining = json.loads(settings.read_text())["packages"]
+                self.assertIn(JEV_ORIGINAL, remaining)
+                if picks in prior:
+                    self.assertIn(picks, remaining)
 
     def test_jev_fork_stays_out_of_automatic_bumps(self) -> None:
         import runpy
@@ -371,8 +443,6 @@ class PackageTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, "the two flags cannot be combined")
 
     def test_restore_installs_the_source_and_preserves_the_users_pi_code_filters(self) -> None:
-        from pi_root.context import Context
-
         prior = {"source": "npm:pi-code@0.0.1", "extensions": ["claude-rules"]}
         with tempfile.TemporaryDirectory() as directory:
             ctx = Context(Path(directory), {
