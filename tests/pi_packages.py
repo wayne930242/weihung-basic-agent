@@ -43,6 +43,28 @@ class PackageTests(unittest.TestCase):
             manifest = json.loads((ROOT / "package.json").read_text())
             self.assertIn("./pi/extensions/ttsr.ts", manifest["pi"]["extensions"])
 
+    def test_install_disables_only_jev_compaction_and_replaces_the_old_unfiltered_pin(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            agent = home / ".pi/agent"
+            settings = agent / "settings.json"
+            run_script("install.sh", home, "--skip-external")
+            fresh = json.loads(settings.read_text())
+            entries = [entry for entry in fresh["packages"] if packages.package_id(entry, agent) == "npm:pi-jev-compaction"]
+            self.assertEqual(len(entries), 1)
+            source = packages.package_source(entries[0])
+            self.assertEqual(entries[0], {"source": source, "extensions": []})
+            self.assertTrue(any(isinstance(entry, str) and entry.startswith("npm:pi-jev-picks@") for entry in fresh["packages"]))
+
+            custom = {"source": "npm:mine@1.0.0", "extensions": ["tools.ts"]}
+            fresh["packages"].insert(0, custom)
+            old = [source if entry == entries[0] else entry for entry in fresh["packages"]]
+            settings.write_text(json.dumps({**fresh, "packages": old}))
+            for stage in ("upgrade", "reinstall"):
+                with self.subTest(stage=stage):
+                    run_script("install.sh", home, "--skip-external")
+                    self.assertEqual(json.loads(settings.read_text())["packages"], fresh["packages"])
+
     def test_package_identity_ignores_the_npm_version(self):
         agent = Path("/unused")
         self.assertEqual(packages.package_id("npm:pi-lens@4.4.7", agent), "npm:pi-lens")
