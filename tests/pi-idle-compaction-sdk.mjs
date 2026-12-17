@@ -330,6 +330,7 @@ for (const [durations, response, expected] of [
   [[300_000, 300_000], "yes", 1], [[299_999, 300_000], "yes", 0], [[100, 100], "yes", 0],
   [[300_000, 305_000], "absent", 0], [[300_000, 305_000], "late", 0],
   [[300_000, 305_000], "no", 0], [[300_000, 305_000], "twice", 0],
+  [[300_000, 305_000], "interrupted", 1],
 ]) {
   test(`rotation advisory ${durations}ms, ${response}: ${expected} notices, no extra turn`, async (t) => {
     const queries = [];
@@ -341,7 +342,7 @@ for (const [durations, response, expected] of [
         queries.push([v, sessionId]);
         if (response === "late") return queueMicrotask(() => reply(true));
         if (response === "twice") reply(true);
-        reply(response !== "no");
+        reply(response !== "no" && !(response === "interrupted" && queries.length === 2));
       });
     } });
     const { session, faux, reply, summaries } = host;
@@ -364,12 +365,38 @@ for (const [durations, response, expected] of [
     faux.setResponses([step(tool("a")), step(tool("b")), step(reply("done"))]);
     await session.prompt("continue");
     assert.equal(faux.state.callCount, 6);
-    assert.equal(turns.filter((text) => text.includes("boss_rotate")).length, expected);
-    assert.equal(!!turns[1].includes("boss_rotate"), !!expected);
+    faux.setResponses([step(reply("safe pause"))]);
+    await session.prompt("next task");
+    assert.equal(faux.state.callCount, 7);
+    const occurrences = (text) => text.split("boss_rotate").length - 1;
+    assert.deepEqual(turns.map(occurrences), [0, expected, response === "interrupted" ? 0 : expected, expected, expected]);
     assert.ok(queries.every(([v, sessionId]) => v === 1 && sessionId === session.sessionManager.getSessionId()));
-    if (expected) assert.equal(queries.length, 1);
-    assert.ok(!JSON.stringify(session.sessionManager.getBranch()).includes("boss_rotate"));
+    if (expected) {
+      assert.equal(queries.length, 4);
+      assert.equal(turns[1].indexOf("boss_rotate"), turns[4].indexOf("boss_rotate"), "keep the same advisory in place");
+    }
+    const sm = session.sessionManager;
+    const notices = () => sm.getBranch().filter((e) => e.type === "custom" && e.data?.phase === "advisory");
+    assert.equal(notices().length, expected);
+    assert.ok(!JSON.stringify(sm.getBranch()).includes("boss_rotate"));
     assert.deepEqual(summaries().map((entry) => entry.details.astraRewrite.elapsedMs), durations);
+    if (!expected) return;
+    if (response === "interrupted") {
+      sm.appendModelChange("other", "different");
+      sm.appendModelChange("openai-codex", "gpt-6.3-astra");
+    } else {
+      span(host);
+      faux.setResponses([reply("fast reset")]);
+      await threshold(session);
+      assert.equal(summaries().length, 3);
+      faux.setResponses([step(reply("ready again"))]);
+      await session.prompt("data".repeat(202_000));
+    }
+    faux.setResponses([step(reply("cleared"))]);
+    await session.prompt("continue after reset");
+    assert.equal(occurrences(turns.at(-1)), 0);
+    assert.equal(notices().length, 1);
+    assert.equal(queries.length, 4);
   });
 }
 

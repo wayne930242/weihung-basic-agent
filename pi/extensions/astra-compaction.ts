@@ -20,22 +20,35 @@ function current(event: SessionBeforeCompactEvent, ctx: ExtensionContext): boole
       ["custom", "label", "session_info", "usage", "thinking_level_change"].includes(entry.type));
 }
 
-function due(ctx: ExtensionContext): boolean {
-  const tokens = ctx.getContextUsage()?.tokens;
-  if (tokens == null || !Number.isFinite(tokens) || tokens <= 200_000) return false;
+interface Marker {
+  position: number;
+  timestamp: number;
+}
+
+function advisory(ctx: ExtensionContext): Marker | "new" | undefined {
   const branch = ctx.sessionManager.getBranch();
   let successes = 0;
+  let marker: Marker | undefined;
   for (let i = branch.length - 1; i >= 0; i--) {
     const entry = branch[i];
-    if (entry.type === "model_change") return false;
-    if (!successes && entry.type === "custom" && entry.customType === telemetry && entry.data
-      && typeof entry.data === "object" && "phase" in entry.data && entry.data.phase === "advisory") return false;
+    if (entry.type === "model_change") return;
+    if (!successes && entry.type === "custom" && entry.customType === telemetry) {
+      const data = entry.data;
+      if (data && typeof data === "object" && "phase" in data && data.phase === "advisory"
+        && "position" in data && typeof data.position === "number" && Number.isSafeInteger(data.position)
+        && "timestamp" in data && typeof data.timestamp === "number") {
+        marker = { position: data.position, timestamp: data.timestamp };
+      }
+    }
     if (entry.type !== "compaction") continue;
     const elapsed = measurement(entry)?.elapsedMs;
-    if (elapsed === undefined || !Number.isFinite(elapsed) || elapsed < slow) return false;
-    if (++successes === 2) return true;
+    if (elapsed === undefined || !Number.isFinite(elapsed) || elapsed < slow) return;
+    if (++successes === 2) {
+      if (marker) return marker;
+      const tokens = ctx.getContextUsage()?.tokens;
+      return tokens != null && Number.isFinite(tokens) && tokens > 200_000 ? "new" : undefined;
+    }
   }
-  return false;
 }
 
 export default function astraCompaction(pi: ExtensionAPI): void {
@@ -96,18 +109,27 @@ export default function astraCompaction(pi: ExtensionAPI): void {
   });
   pi.on("session_shutdown", () => active?.cancel.abort());
 
-  // Request-local only: neither an idle wake nor a message replayed as user intent.
-  pi.on("context_with_system", (event, ctx) => {
-    if (!isAstra(ctx.model) || !due(ctx)) return;
+  // Persist one position, not the text. Re-project it until the next boundary
+  // so the main can still see it at a safe pause several tools later.
+  pi.on("context_with_system", ({ messages }, ctx) => {
+    if (!isAstra(ctx.model)) return;
+    const notice = advisory(ctx);
+    if (!notice) return;
     const answers: boolean[] = [];
     pi.events.emit("straw-boss:rotation-advisory", {
       v: 1, sessionId: ctx.sessionManager.getSessionId(), reply: (eligible: boolean) => answers.push(eligible),
     });
     if (answers.length !== 1 || answers[0] !== true) return;
-    pi.appendEntry(telemetry, { v: 1, reason: "threshold", phase: "advisory" });
-    return { messages: [...event.messages, {
-      role: "custom", customType: "rotation-advisory", display: false, timestamp: Date.now(),
+    const marker = notice === "new" ? { position: messages.length, timestamp: messages.at(-1)?.timestamp ?? Date.now() } : notice;
+    if (notice === "new") pi.appendEntry(telemetry, { v: 1, reason: "threshold", phase: "advisory", ...marker });
+    // Preserve the cached prefix when possible. If a context filter changed it,
+    // append safely rather than inserting between a tool call and its results.
+    const anchor = messages[marker.position - 1];
+    const index = anchor?.timestamp === marker.timestamp && anchor.role !== "assistant"
+      && messages[marker.position]?.role !== "toolResult" ? marker.position : messages.length;
+    return { messages: [...messages.slice(0, index), {
+      role: "custom", customType: "rotation-advisory", display: false, timestamp: marker.timestamp,
       content: "Advisory only: the last two automatic summaries each took at least five minutes. At a safe task boundary, consider a short handoff with boss_rotate if useful. Respect requests to stay. This advice expires on compaction, model change or rotation.",
-    }] };
+    }, ...messages.slice(index)] };
   });
 }
