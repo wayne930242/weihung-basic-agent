@@ -159,6 +159,17 @@ class CompactionTests(unittest.TestCase):
             policy = {"defaultIdleTokens": 300_000, "models": {self.astra: {**rule, "autoCompactTokenLimit": limit}}}
             self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": reserve}})
 
+    def test_only_explicit_null_disables_the_idle_threshold(self) -> None:
+        rule: dict[str, object] = {"contextWindow": 272_000, "nativeTokens": "codex"}
+        policy = {"defaultIdleTokens": 300_000, "models": {self.astra: rule}}
+        with self.assertRaises(ValueError):
+            configs.compaction_overrides(policy)
+        rule["idleTokens"] = None
+        self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": 27_200}})
+        rule["nativeTokens"] = 272_000
+        with self.assertRaises(ValueError):
+            configs.compaction_overrides(policy)
+
     def test_invalid_policy_fails_before_writing_settings(self) -> None:
         rule = {"contextWindow": 272_000, "idleTokens": 200_000, "nativeTokens": "codex"}
         for key, change in (("astra", {}), ("openai/*", {}), (self.astra, {"idleTokens": False}),

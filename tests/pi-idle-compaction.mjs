@@ -23,12 +23,25 @@ function session(t, model, tokens) {
   return { ctx, calls, emit, tick };
 }
 
-for (const [model, threshold] of [
-  [astra, 200_000], [{ ...astra, provider: "openai" }, 200_000],
-  [sol, 300_000], [opus, 300_000], [{ ...opus, id: "claude-sonnet-5-5" }, 300_000],
-  [{ ...astra, provider: "other" }, 300_000], [{ ...astra, id: "gpt-6.3-astra-preview" }, 300_000],
-  [undefined, 300_000],
+for (const provider of ["openai-codex", "openai"]) {
+  test(`${provider}/${astra.id}: idle compaction is disabled, not inherited`, (t) => {
+    const { ctx, calls, emit, tick } = session(t, { ...astra, provider }, 200_001);
+    for (const tokens of [200_001, 244_800, 244_801, 300_001]) {
+      ctx.getContextUsage = () => ({ tokens, contextWindow: astra.contextWindow });
+      for (const event of ["session_start", "agent_settled", "model_select"]) {
+        emit(event);
+        tick();
+        assert.equal(calls.length, 0, `${event} at ${tokens}`);
+      }
+    }
+  });
+}
+
+for (const model of [
+  sol, { ...sol, provider: "openai", contextWindow: 272_000 }, opus, { ...opus, id: "claude-sonnet-5-5" },
+  { ...astra, provider: "other" }, { ...astra, id: "gpt-6.3-astra-preview" }, undefined,
 ]) {
+  const threshold = 300_000;
   test(`${model?.provider}/${model?.id}: idle threshold is exclusive at ${threshold}`, (t) => {
     const { ctx, calls, emit, tick } = session(t, model, threshold);
     emit("session_start");
@@ -41,32 +54,31 @@ for (const [model, threshold] of [
   });
 }
 
-test("switching to Astra while idle rechecks without another turn", (t) => {
-  const { ctx, calls, emit, tick } = session(t, opus, 230_000);
+test("switching away from Astra rechecks the idle threshold without another turn", (t) => {
+  const { ctx, calls, emit, tick } = session(t, astra, 310_000);
   emit("session_start");
   tick();
   assert.equal(calls.length, 0);
-  ctx.model = astra;
+  ctx.model = opus;
   emit("model_select");
   tick();
   assert.equal(calls.length, 1);
 });
 
-test("a switch cancels the pending check and the timer reads the live model", (t) => {
-  const { ctx, calls, emit, tick } = session(t, astra, 230_000);
+test("a switch to Astra cancels the pending check and the timer reads the live model", (t) => {
+  const { ctx, calls, emit, tick } = session(t, sol, 310_000);
   emit("agent_settled");
-  const next = { ...ctx, model: sol };
-  emit("model_select", next);
+  emit("model_select", { ...ctx, model: astra });
   tick();
   assert.equal(calls.length, 0, "the old context must not compact");
-  emit("agent_settled", next);
-  next.model = astra;
+  emit("agent_settled");
+  ctx.model = astra;
   tick();
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 0, "the scheduled model is no longer active");
 });
 
 test("busy, queued, unknown usage and shutdown skip compaction", (t) => {
-  const { ctx, calls, emit, tick } = session(t, astra, 230_000);
+  const { ctx, calls, emit, tick } = session(t, sol, 310_000);
   emit("agent_end");
   tick();
   emit("model_select", { ...ctx, isIdle: () => false });

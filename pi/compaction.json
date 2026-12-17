@@ -3,8 +3,8 @@
   "models": {
     "claude-bridge/claude-opus-5-5": { "contextWindow": 1000000, "idleTokens": 300000, "nativeTokens": 500000 },
     "claude-bridge/claude-sonnet-5-5": { "contextWindow": 1000000, "idleTokens": 300000, "nativeTokens": 500000 },
-    "openai-codex/gpt-6.3-astra": { "contextWindow": 272000, "idleTokens": 200000, "nativeTokens": "codex" },
-    "openai/gpt-6.3-astra": { "contextWindow": 272000, "idleTokens": 200000, "nativeTokens": "codex" },
+    "openai-codex/gpt-6.3-astra": { "contextWindow": 272000, "idleTokens": null, "nativeTokens": "codex" },
+    "openai/gpt-6.3-astra": { "contextWindow": 272000, "idleTokens": null, "nativeTokens": "codex" },
     "openai-codex/gpt-6.2-sol": { "contextWindow": 500000, "idleTokens": 300000, "nativeTokens": "codex" }
   }
 }
