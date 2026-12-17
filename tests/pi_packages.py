@@ -53,7 +53,7 @@ def pi_settings_write(ctx: Context, args: list[str]) -> list[packages.Package]:
 
 class MonitorSwitchTests(unittest.TestCase):
     upstream = "npm:pi-loop-monitor@0.2.8"
-    replacement = "npm:pi-todo-monitor@0.1.0"
+    replacement = "npm:pi-todo-monitor@0.2.0"
     user_package = {"source": "npm:pi-loop-monitor-extra@1.0.0", "extensions": ["mine.ts"]}
 
     def setUp(self) -> None:
@@ -78,18 +78,22 @@ class MonitorSwitchTests(unittest.TestCase):
         self.assertEqual(self.settings.read_bytes(), first)
 
     def test_upgrade_replaces_managed_pins_and_uninstall_restores_the_original_filters(self) -> None:
+        self.assert_managed_upgrade(self.upstream, "npm:pi-todo-ledger@0.20.0", "npm:pi-anchorloop@3.15.1")
+
+    def test_upgrade_from_the_previous_fork_and_ledger_keeps_anchorloop(self) -> None:
+        self.assert_managed_upgrade("npm:pi-todo-monitor@0.1.0", "npm:pi-todo-ledger@0.21.0", ANCHORLOOP_SOURCE)
+
+    def assert_managed_upgrade(self, monitor: str, ledger: str, anchor: str) -> None:
         original = {"source": "npm:pi-loop-monitor", "extensions": ["mine.ts"]}
-        old_anchor = "npm:pi-anchorloop@3.15.1"
-        self.marker.write_text(json.dumps({"previous_packages": [original], "retired_packages": [], "anchorloop": old_anchor}))
-        self.settings.write_text(json.dumps({"packages": [self.upstream, "npm:pi-todo-ledger@0.20.0",
-                                                      {"source": old_anchor, "extensions": ["-pi/ttsr.ts"]}]}))
+        self.marker.write_text(json.dumps({"previous_packages": [original], "retired_packages": [], "anchorloop": anchor}))
+        self.settings.write_text(json.dumps({"packages": [monitor, ledger, {"source": anchor, "extensions": ["-pi/ttsr.ts"]}]}))
         for _ in range(2):
             run_script("install.sh", self.home, "--skip-external", "--no-overlay")
             installed = json.loads(self.settings.read_text())["packages"]
             self.assertEqual(self.monitors(), [self.replacement])
             self.assertEqual(anchorloop_entries(installed), [ANCHORLOOP_ENTRY])
             self.assertEqual([p for p in installed if packages.package_id(p, self.agent) == "npm:pi-todo-ledger"],
-                             ["npm:pi-todo-ledger@0.21.0"])
+                             ["npm:pi-todo-ledger@0.22.0"])
         run_script("uninstall.sh", self.home, "--skip-external")
         self.assertEqual(json.loads(self.settings.read_text())["packages"], [original])
 

@@ -15,7 +15,7 @@ PINNED_GIT = {
 THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["themes/catppuccin-mocha.json"]}
 # Both monitors register the same tools, so the installer switches their settings entry in one step.
 UPSTREAM_MONITOR = "npm:pi-loop-monitor"
-MONITOR_PACKAGE = "npm:pi-todo-monitor@0.1.0"
+MONITOR_PACKAGE = "npm:pi-todo-monitor@0.2.0"
 # Registry packages this setup installed before and now drops; install removes them from settings.
 # pi-curated-themes shipped a catppuccin-mocha with off-palette accents; pi-secret-drop is now part of pi-robot-hand;
 # pi-straw-boss hosts subagents since 0.110.0 (the `subagent` tools on its Maestro engine) and stands down beside
@@ -58,7 +58,7 @@ PACKAGES = [
     "npm:pi-intercom@0.19.0",
     "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
-    "npm:pi-todo-ledger@0.21.0",
+    "npm:pi-todo-ledger@0.22.0",
     THEME_PACKAGE,
     "npm:pi-open-tui@0.4.10",
     QUOTAS_SOURCE,

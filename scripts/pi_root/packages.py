@@ -158,7 +158,7 @@ def remove_retired_installs(agent_dir: Path, home: Path) -> None:
             name = spec[:spec.find("@", 1)] if spec.find("@", 1) > 0 else spec
             if name in installed:
                 # pi uninstalls with --legacy-peer-deps too; without it a stale peer range elsewhere fails the uninstall.
-                # Rebuilding the tree refetches its git dependency, which npm 12 refuses without the opt-in (see external.run).
+                # Rebuilding an older tree can refetch Git dependencies, which npm 12 blocks by default (see external.run).
                 external.run(["npm", "uninstall", name, "--prefix", str(npm_root), "--legacy-peer-deps", "--allow-git=all"], home)
         elif source in KEEP_CHECKOUT:
             # Running sessions that loaded it before the switch launch their children from this checkout; it leaves settings now

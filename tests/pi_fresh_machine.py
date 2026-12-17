@@ -11,8 +11,8 @@ from support.statechart import make_pin
 
 ROOT = Path(__file__).resolve().parent.parent
 ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.17.0"
-LEDGER_PACKAGE = "npm:pi-todo-ledger@0.21.0"
-MONITOR_PACKAGE = "npm:pi-todo-monitor@0.1.0"
+LEDGER_PACKAGE = "npm:pi-todo-ledger@0.22.0"
+MONITOR_PACKAGE = "npm:pi-todo-monitor@0.2.0"
 PINS = (ROOT / "scripts/pi_root/pins.py").read_text()
 
 
@@ -75,7 +75,7 @@ if '--prefix' in args:
     subprocess.run(["git", "-C", str(pi_skills), "add", "."], check=True)
     subprocess.run(["git", "-C", str(pi_skills), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"], check=True)
     # An optional plugin whose `pi` calls fail must not stop the install or uninstall.
-    # Each call also logs the allow-git opt-in it saw, which npm 12 needs to fetch pi-straw-boss's git dependency.
+    # Log the npm 12 allow-git setting on every call, including removals that rebuild an older package tree.
     allow_git = base / "pi-allow-git.log"
     write(bin_dir / "pi", f"#!/bin/sh\necho \"$@\" >> '{calls}'\necho \"${{npm_config_allow_git:-unset}} $*\" >> '{allow_git}'\n"
           "case \"$*\" in */beta) exit 1;; esac\n", True)
