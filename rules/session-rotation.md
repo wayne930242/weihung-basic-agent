@@ -12,7 +12,7 @@ Use `boss_handover` only for explicit cross-tab handoffs.
 1. Local tab mains only; exclude towers, trains, remote turns and other devices' mains.
    Defer for open train steps, user dialogs or queued messages.
    Account for every child, review pair, pending reply, watch, monitor and loop.
-   Transfer live work only where supported; untracked children and nontransferable watches block rotation.
+   Block both routes for untracked children or any live work the tool cannot transfer, including watches, monitors and loops.
 2. Check every open todo, especially unstarted ones: could a successor start or identify the blocker without chat history?
    Fill gaps in the existing todos or stay.
 3. Call the tool with `reason` alone; follow ticket instructions.
@@ -22,7 +22,7 @@ Use `boss_handover` only for explicit cross-tab handoffs.
 
    Leave history out, work details in the ledger and startup instructions to sb.
 4. Call again with `reason` and `handoff` path; once scheduled, end the turn immediately.
-   If unavailable or refused before switching (including legacy monitors), continue in place only with confirmed ownership.
+   If unavailable or refused before switching, stay only with confirmed ownership.
    Never force `/new`, stop work or open another tab to bypass refusal.
 
 ## Takeover
