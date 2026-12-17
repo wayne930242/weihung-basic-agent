@@ -1,6 +1,6 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
-BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@deecd23be404de4c45bf6a469ef5e69fab5880f7"
+BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@a25fa1fd64c56925fae7479a07d4c494e20bb729"
 JEV_SOURCE = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
 JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
 JEV_RETIRED = "npm:@lienat/pi-jev-compaction"
