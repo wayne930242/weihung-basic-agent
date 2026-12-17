@@ -137,7 +137,7 @@ esac
     assert "install npm:pi-loop-monitor" not in calls.read_text(), calls.read_text()
     assert f"install {STRAW_BOSS}" in calls.read_text().splitlines()
     assert STRAW_BOSS in json.loads((agent / "settings.json").read_text())["packages"]
-    assert "install -g playwriter@0.15.1" in npm_calls.read_text().splitlines()
+    assert "install -g playwriter@0.16.0" in npm_calls.read_text().splitlines()
     assert f"install -g {AGENT_DESKTOP} --allow-scripts=agent-desktop" in npm_calls.read_text().splitlines()
     assert f"all install {STRAW_BOSS}" in allow_git.read_text().splitlines()
     assert npx_calls.read_text().splitlines() == [f"-y {SAFETY_NET} install --agy-cli"], npx_calls.read_text()
