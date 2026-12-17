@@ -58,7 +58,7 @@ PACKAGES = [
     "npm:pi-intercom@0.19.0",
     "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
-    "npm:pi-todo-ledger@0.20.0",
+    "npm:pi-todo-ledger@0.21.0",
     THEME_PACKAGE,
     "npm:pi-open-tui@0.4.10",
     QUOTAS_SOURCE,
@@ -140,4 +140,4 @@ UNATTENDED_DROPS = (
 # agent-desktop needs a desktop session, which the box's agents never drive.
 UNATTENDED_DROPPED_SKILLS = ("agent-desktop", "going-to-sleep", "recording-with-obs", "statechart")
 # anchorloop, the workflow skills and extensions; PI_ANCHORLOOP_ROOT swaps in a checkout for testing.
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.15.1"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.17.0"

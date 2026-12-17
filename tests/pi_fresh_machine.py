@@ -10,7 +10,9 @@ from pathlib import Path
 from support.statechart import make_pin
 
 ROOT = Path(__file__).resolve().parent.parent
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.15.1"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.17.0"
+LEDGER_PACKAGE = "npm:pi-todo-ledger@0.21.0"
+MONITOR_PACKAGE = "npm:pi-todo-monitor@0.1.0"
 PINS = (ROOT / "scripts/pi_root/pins.py").read_text()
 
 
@@ -129,6 +131,10 @@ esac
     installed = json.loads((agent / "settings.json").read_text())["packages"]
     assert {"source": ANCHORLOOP_PACKAGE, "extensions": ["-pi/ttsr.ts"]} in installed
     assert ANCHORLOOP_PACKAGE not in installed
+    for pin in (LEDGER_PACKAGE, MONITOR_PACKAGE):
+        assert calls.read_text().splitlines().count(f"install {pin}") == 1, calls.read_text()
+        assert installed.count(pin) == 1, installed
+    assert "install npm:pi-loop-monitor" not in calls.read_text(), calls.read_text()
     assert f"install {STRAW_BOSS}" in calls.read_text().splitlines()
     assert STRAW_BOSS in json.loads((agent / "settings.json").read_text())["packages"]
     assert "install -g playwriter@0.15.1" in npm_calls.read_text().splitlines()

@@ -22,7 +22,7 @@ os.environ["PATH"] = path_without_agy()
 JEV_FORK = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
 JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
 JEV_SCOPED = "npm:@lienat/pi-jev-compaction@0.1.3"
-ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.15.1"
+ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.17.0"
 ANCHORLOOP_ENTRY = {"source": ANCHORLOOP_SOURCE, "extensions": ["-pi/ttsr.ts"]}
 
 
@@ -76,6 +76,22 @@ class MonitorSwitchTests(unittest.TestCase):
         first = self.settings.read_bytes()
         run_script("install.sh", self.home, "--skip-external", "--no-overlay")
         self.assertEqual(self.settings.read_bytes(), first)
+
+    def test_upgrade_replaces_managed_pins_and_uninstall_restores_the_original_filters(self) -> None:
+        original = {"source": "npm:pi-loop-monitor", "extensions": ["mine.ts"]}
+        old_anchor = "npm:pi-anchorloop@3.15.1"
+        self.marker.write_text(json.dumps({"previous_packages": [original], "retired_packages": [], "anchorloop": old_anchor}))
+        self.settings.write_text(json.dumps({"packages": [self.upstream, "npm:pi-todo-ledger@0.20.0",
+                                                      {"source": old_anchor, "extensions": ["-pi/ttsr.ts"]}]}))
+        for _ in range(2):
+            run_script("install.sh", self.home, "--skip-external", "--no-overlay")
+            installed = json.loads(self.settings.read_text())["packages"]
+            self.assertEqual(self.monitors(), [self.replacement])
+            self.assertEqual(anchorloop_entries(installed), [ANCHORLOOP_ENTRY])
+            self.assertEqual([p for p in installed if packages.package_id(p, self.agent) == "npm:pi-todo-ledger"],
+                             ["npm:pi-todo-ledger@0.21.0"])
+        run_script("uninstall.sh", self.home, "--skip-external")
+        self.assertEqual(json.loads(self.settings.read_text())["packages"], [original])
 
     def test_upgrade_collapses_conflicting_specs_and_restores_only_the_user_spec(self) -> None:
         prior = {"source": "npm:pi-loop-monitor", "extensions": ["custom.ts"]}
