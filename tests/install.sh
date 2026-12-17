@@ -136,7 +136,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert robot_hand in sources and not any("pi-secret-drop" in source for source in sources), sources
     assert not any("pi-phoenix-otel" in source for source in sources), sources
     assert "npm:@pify/memory@0.14.1" in sources, sources
-    assert "npm:pi-loop-monitor@0.2.8" in sources, sources
+    assert [s for s in sources if s.split("@", 1)[0] in {"npm:pi-loop-monitor", "npm:pi-todo-monitor"}] == ["npm:pi-todo-monitor@0.1.0"], sources
     assert "npm:@narumitw/pi-goal@0.56.0" in sources, sources
     assert {"source": CLAUDE_RULES_SOURCE, "extensions": ["extensions/claude-rules.ts"]} in settings["packages"], settings
     assert not any(s.startswith("npm:pi-todo@") or "pi-curated-themes" in s for s in sources), sources

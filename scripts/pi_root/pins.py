@@ -13,6 +13,9 @@ PINNED_GIT = {
 # Versioned specs keep every machine on the same release; `pi update` skips them, so bump them here.
 # Catppuccin Mocha with only official palette colors, matching Herdr, Ghostty, and SketchyBar; the filter loads Mocha alone.
 THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["themes/catppuccin-mocha.json"]}
+# Both monitors register the same tools, so the installer switches their settings entry in one step.
+UPSTREAM_MONITOR = "npm:pi-loop-monitor"
+MONITOR_PACKAGE = "npm:pi-todo-monitor@0.1.0"
 # Registry packages this setup installed before and now drops; install removes them from settings.
 # pi-curated-themes shipped a catppuccin-mocha with off-palette accents; pi-secret-drop is now part of pi-robot-hand;
 # pi-straw-boss hosts subagents since 0.110.0 (the `subagent` tools on its Maestro engine) and stands down beside
@@ -43,6 +46,7 @@ RETIRED_SOURCES = ("git:github.com/wayne930242/pi-antigravity", "npm:pi-antigrav
                    "npm:pi-herdr-roles",
                    # pi-todo-ledger forks it with the same todo tool and a public ledger contract; pi must never load both.
                    "npm:@juicesharp/rpiv-todo",
+                   UPSTREAM_MONITOR,
                    # The agent-desktop CLI (AGENT_DESKTOP) took over desktop app control; its tools no longer sit in every prompt.
                    "npm:@injaneity/pi-computer-use")
 # pi-code loads only claude-rules.ts, which reads each project's .claude/rules as Claude Code does;
@@ -76,7 +80,7 @@ PACKAGES = [
     # routing from ~/.pi/agent/herdr-agents/config.json.
     "npm:pi-straw-boss@0.180.0",
     "npm:@pify/memory@0.14.1",
-    "npm:pi-loop-monitor@0.2.8",
+    MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
     "npm:pi-evals@0.14.0",
