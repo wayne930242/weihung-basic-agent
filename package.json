@@ -6,6 +6,7 @@
   "pi": {
     "extensions": [
       "./pi/extensions/ask-text-guard.ts",
+      "./pi/extensions/astra-compaction.ts",
       "./pi/extensions/batch-guard.ts",
       "./pi/extensions/idle-compaction.ts",
       "./pi/extensions/last-reply.ts",

@@ -5,8 +5,12 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
-import idleCompaction from "../pi/extensions/idle-compaction.ts";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const root = new URL("../", import.meta.url);
+const manifest = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
+const extensions = manifest.pi.extensions.filter((p) => p.endsWith("compaction.ts"))
+  .map((p) => fileURLToPath(new URL(p, root)));
 
 // Resolve the installed host and its own pi-ai, even in a worktree without node_modules.
 function loadPackage(manifest) {
@@ -14,7 +18,7 @@ function loadPackage(manifest) {
   return import(pathToFileURL(join(dirname(manifest), main)));
 }
 
-async function offlineSession(t, provider, beforeCompact) {
+async function offlineSession(t, provider, beforeCompact = () => {}, options = {}) {
   const home = mkdtempSync(join(tmpdir(), "pi-idle-compaction-"));
   const agentDir = join(home, ".pi/agent");
   const env = { HOME: home, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" };
@@ -40,32 +44,51 @@ async function offlineSession(t, provider, beforeCompact) {
   t.diagnostic(`pi ${VERSION}, offline`);
 
   const id = "gpt-6.3-astra";
-  const faux = fauxProvider({ provider, models: [{ id, contextWindow: 272_000 }] });
+  const faux = fauxProvider({ provider, models: [{ id, contextWindow: 272_000, reasoning: true }] });
+  faux.getModel().headers = { "X-Local": "override" };
+  // Exercise request-time routing without loading credentials from disk.
+  faux.provider.auth.apiKey.resolve = async () => ({
+    auth: { apiKey: "offline", headers: { "X-Route": "fixture" }, baseUrl: "https://offline.invalid" },
+  });
   const modelRuntime = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false,
   });
   modelRuntime.registerNativeProvider(faux.provider);
   const settingsManager = SettingsManager.inMemory({
     compaction: { enabled: true, modelOverrides: { [`${provider}/${id}`]: { reserveTokens: 27_200 } } },
-    cacheWarming: "off", retry: { enabled: false },
+    cacheWarming: "off", retry: { enabled: !!options.retry, maxRetries: 1, baseDelayMs: 1,
+      provider: { timeoutMs: 1234, maxRetries: 2, maxRetryDelayMs: 3456 } },
+    websocketConnectTimeoutMs: 2345,
   });
   const resourceLoader = new DefaultResourceLoader({
     cwd: home, agentDir, settingsManager,
     noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
-    extensionFactories: [idleCompaction, (pi) => { pi.on("session_before_compact", beforeCompact); }],
+    additionalExtensionPaths: extensions,
+    extensionFactories: [(pi) => {
+      pi.on("session_before_compact", beforeCompact);
+      options.setup?.(pi);
+    }],
+    // Like the installed Jev fork, filter preparation before basic sees it.
+    extensionsOverride: (base) => ({ ...base, extensions: [...base.extensions].sort((a, b) =>
+      Number(extensions.includes(a.path)) - Number(extensions.includes(b.path))) }),
   });
   await resourceLoader.reload();
   assert.deepEqual(resourceLoader.getExtensions().errors, []);
   const { session } = await createAgentSession({
-    cwd: home, agentDir, settingsManager, resourceLoader, modelRuntime, model: faux.getModel(),
+    cwd: home, agentDir, settingsManager, resourceLoader, modelRuntime, model: faux.getModel(), thinkingLevel: "high",
     sessionManager: SessionManager.create(home, join(home, "sessions")), noTools: true,
   });
-  t.after(() => session.dispose());
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(async () => {
+    try { await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" }); }
+    finally { session.dispose(); }
+  });
+  if (!options.retry) t.mock.timers.enable({ apis: ["setTimeout"] });
   const errors = [];
   await session.bindExtensions({ onError: (error) => errors.push(error) });
   t.after(() => assert.deepEqual(errors, []));
-  return { session, faux, reply: fauxAssistantMessage };
+  const branch = () => session.sessionManager.getBranch();
+  const summaries = () => branch().filter((entry) => entry.type === "compaction");
+  return { session, faux, reply: fauxAssistantMessage, branch, summaries };
 }
 
 for (const provider of ["openai-codex", "openai"]) {
@@ -150,4 +173,263 @@ test("Astra recovers from overflow with one compact-and-retry", { timeout: 10_00
   await session.prompt("Continue");
   assert.equal(session.getLastAssistantText(), "recovered");
   assert.deepEqual(attempts, [["overflow", undefined, true]]);
+});
+
+const retained = "tail".repeat(21_000);
+const user = (content) => ({ role: "user", content, timestamp: Date.now() });
+const request = ({ messages }) => messages.at(-1).content[0].text;
+const call = (name, path) => ({ type: "toolCall", id: path, name, arguments: { path } });
+const threshold = (session) => session._runAutoCompaction("threshold", false);
+const failed = (reply) => reply("partial", { stopReason: "error", errorMessage: "private fixture failure" });
+
+function span({ session: { sessionManager: sm }, reply }, split = false) {
+  sm.appendMessage(user("New decision: wait for permission before publishing."));
+  sm.appendMessage(reply([call("read", "private-path"), call("write", "changed.ts")]));
+  if (!split) return sm.appendMessage(user(retained));
+  sm.appendMessage(user("Split request"));
+  sm.appendMessage(reply([call("edit", "prefix.ts")]));
+  return sm.appendMessage(reply(retained));
+}
+
+for (const provider of ["openai-codex", "openai"]) {
+  test(`${provider}: rewrite filtered history, keep the complete index across native and hook cuts`, async (t) => {
+    const host = await offlineSession(t, provider, ({ preparation, reason }) => {
+      if (reason !== "threshold") return;
+      preparation.messagesToSummarize = preparation.messagesToSummarize.filter((m) =>
+        !m.content?.some?.((b) => b.id === "private-path"));
+    });
+    const { session, faux, reply, summaries } = host;
+    const sm = session.sessionManager;
+    const first = sm.appendMessage(user("continue"));
+    const manual = "Earlier decision: publish.\n\n<read-files>\nmanual-text\n</read-files>";
+    const indexed = "legacy\npath";
+    sm.appendCompaction(`${manual}\n\n<read-files>\n${indexed}\n</read-files>`, first, 123,
+      { readFiles: [indexed], modifiedFiles: [] }, false);
+    const cut = span(host);
+    const requests = [];
+    const checkpoint = "Wait for permission before publishing. See decisions.md.";
+    faux.setResponses([(context, opts, _state, model) => {
+      requests.push({ text: request(context), opts, model });
+      return reply(checkpoint);
+    }]);
+    await threshold(session);
+    const [{ text, opts, model }] = requests;
+    assert.ok(text.includes(manual));
+    assert.ok(!text.includes(indexed) && !text.includes("private-path") && !text.includes("PRESERVE all"));
+    assert.match(text, /New decision: wait for permission/);
+    assert.match(text, /Additional focus: .*rewrite/i);
+    for (const word of ["authority", "unresolved", "pending", "evidence", "paths", "next"]) assert.ok(text.includes(word));
+    assert.equal(model.provider, provider);
+    assert.equal(model.id, "gpt-6.3-astra");
+    assert.equal(model.baseUrl, "https://offline.invalid");
+    assert.equal(opts.apiKey, "offline");
+    assert.equal(opts.headers["X-Route"], "fixture");
+    assert.equal(opts.headers["X-Local"], "override");
+    assert.equal(opts.timeoutMs, 1234);
+    assert.equal(opts.websocketConnectTimeoutMs, 2345);
+    assert.equal(opts.maxRetries, 2);
+    assert.equal(opts.maxRetryDelayMs, 3456);
+    assert.equal(opts.reasoning, "high");
+    assert.equal(opts.cacheRetention, "none");
+    assert.notEqual(opts.sessionId, sm.getSessionId());
+    const result = summaries().at(-1);
+    assert.equal(result.firstKeptEntryId, cut);
+    assert.equal(result.summary, checkpoint);
+    assert.ok(result.usage.totalTokens > 0);
+    assert.deepEqual(result.details.readFiles, [indexed, "private-path"]);
+    assert.deepEqual(result.details.modifiedFiles, ["changed.ts"]);
+    let after;
+    faux.setResponses([(context) => { after = JSON.stringify(context.messages); return reply("ok"); }]);
+    await session.prompt("resume");
+    assert.ok(after.includes(checkpoint) && !after.includes("private-path") && !after.includes("<read-files>"));
+    sm.appendMessage(reply(call("edit", "private-path")));
+    sm.appendMessage(user(retained));
+    let second;
+    faux.setResponses([(context) => { second = request(context); return reply("Keep waiting."); }]);
+    await threshold(session);
+    assert.ok(second.includes(checkpoint) && !second.includes(indexed) && !second.includes("PRESERVE all"));
+    assert.deepEqual(summaries().at(-1).details.modifiedFiles, ["changed.ts", "private-path"]);
+    sm.appendMessage(user(retained));
+    const native = [];
+    faux.setResponses([(context) => { native.push(request(context)); return reply(manual); }]);
+    const manualResult = await session.compact("Keep decisions");
+    assert.match(native[0], /Additional focus: Keep decisions/);
+    assert.ok(manualResult.summary.startsWith(manual));
+    assert.deepEqual(manualResult.details.readFiles, [indexed]);
+    assert.deepEqual(manualResult.details.modifiedFiles, ["changed.ts", "private-path"]);
+    assert.equal(summaries().at(-1).fromHook, false);
+  });
+}
+
+test("split history and prefix keep their native order, cut, summed usage and complete paths", async (t) => {
+  const host = await offlineSession(t, "openai");
+  const { session, reply, faux, summaries } = host;
+  const cut = span(host, true);
+  const prompts = [];
+  faux.setResponses(["first", "second"].map((part) => (context) => {
+    prompts.push(request(context)); return reply(part);
+  }));
+  await threshold(session);
+  assert.equal(prompts.length, 2);
+  assert.ok(prompts[0].includes("New decision") && !prompts[0].includes("Split request"));
+  assert.ok(prompts[1].includes("Split request") && !prompts[1].includes("New decision"));
+  const [saved] = summaries();
+  assert.equal(saved.summary, "first\n\n---\n\n**Turn Context (split turn):**\n\nsecond");
+  assert.equal(saved.firstKeptEntryId, cut);
+  assert.equal(saved.usage.output, 4);
+  assert.deepEqual(saved.details.modifiedFiles, ["changed.ts", "prefix.ts"]);
+});
+
+for (const mode of ["history", "prefix", "length", "empty", "abort", "stale"]) {
+  test(`split ${mode} failure: no partial checkpoint, fallback or identical retry`, async (t) => {
+    const host = await offlineSession(t, "openai-codex");
+    const { session, reply, faux, summaries, branch } = host;
+    span(host, true);
+    const leaf = session.sessionManager.getLeafId();
+    let signal;
+    faux.setResponses([mode === "history" ? failed(reply) : reply("first"), (_, opts) => {
+      signal = opts.signal;
+      if (mode === "abort") session.abortCompaction();
+      if (mode === "stale") session.sessionManager.branch(branch()[0].id);
+      if (mode === "prefix") return failed(reply);
+      return reply(mode === "empty" ? " " : "partial", { stopReason: mode === "length" ? "length" : "stop" });
+    }]);
+    await threshold(session);
+    assert.equal(summaries().length, 0);
+    if (mode === "abort") assert.equal(signal.aborted, true);
+    if (mode === "stale") session.sessionManager.branch(leaf);
+    if (mode !== "stale") await threshold(session);
+    assert.equal(faux.state.callCount, mode === "history" ? 1 : 2);
+    const metrics = branch().filter((entry) => entry.type === "custom" && entry.customType === "astra-compaction");
+    if (mode !== "stale") {
+      assert.ok(metrics.length > 0);
+      assert.doesNotMatch(JSON.stringify(metrics), /private|partial|decision/);
+    }
+  });
+}
+
+test("one configured retry inside compact; no parallel or recursive summary", {timeout: 5000}, async (t) => {
+  const host = await offlineSession(t, "openai", undefined, { retry: true });
+  const { session, reply, faux, summaries } = host;
+  span(host);
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  faux.setResponses([async () => {
+    started.resolve(); await release.promise;
+    return reply("", { stopReason: "error", errorMessage: "terminated" });
+  }, reply("retried")]);
+  const first = threshold(session);
+  await started.promise;
+  try { await threshold(session); } finally { release.resolve(); }
+  await first;
+  assert.equal(faux.state.callCount, 2);
+  assert.deepEqual(summaries().map((e) => e.summary), ["retried"]);
+});
+
+for (const [durations, response, expected] of [
+  [[300_000, 300_000], "yes", 1], [[299_999, 300_000], "yes", 0], [[100, 100], "yes", 0],
+  [[300_000, 305_000], "absent", 0], [[300_000, 305_000], "late", 0],
+  [[300_000, 305_000], "no", 0], [[300_000, 305_000], "twice", 0],
+]) {
+  test(`rotation advisory ${durations}ms, ${response}: ${expected} notices, no extra turn`, async (t) => {
+    const queries = [];
+    let clock = 1;
+    t.mock.method(performance, "now", () => clock);
+    const host = await offlineSession(t, "openai-codex", undefined, { setup(pi) {
+      if (response === "absent") return;
+      pi.events.on("straw-boss:rotation-advisory", ({ v, sessionId, reply }) => {
+        queries.push([v, sessionId]);
+        if (response === "late") return queueMicrotask(() => reply(true));
+        if (response === "twice") reply(true);
+        reply(response !== "no");
+      });
+    } });
+    const { session, faux, reply, summaries } = host;
+    for (const duration of durations) {
+      clock += 1_000_000; // Time between turns is not summary latency.
+      span(host);
+      faux.setResponses([() => { clock += duration; return reply("same summary"); }]);
+      await threshold(session);
+    }
+    assert.equal(summaries().length, 2);
+    const turns = [];
+    const step = (message) => (context) => { turns.push(JSON.stringify(context.messages)); return message; };
+    faux.setResponses([step(reply("ready"))]);
+    await session.prompt("data".repeat(202_000));
+    t.mock.timers.tick(100);
+    await setImmediate();
+    assert.ok(session.isIdle && session.getContextUsage().tokens > 200_000);
+    assert.equal(faux.state.callCount, 3);
+    const tool = (id) => reply([{ type: "toolCall", name: "offline", arguments: {}, id }], { stopReason: "toolUse" });
+    faux.setResponses([step(tool("a")), step(tool("b")), step(reply("done"))]);
+    await session.prompt("continue");
+    assert.equal(faux.state.callCount, 6);
+    assert.equal(turns.filter((text) => text.includes("boss_rotate")).length, expected);
+    assert.equal(!!turns[1].includes("boss_rotate"), !!expected);
+    assert.ok(queries.every(([v, sessionId]) => v === 1 && sessionId === session.sessionManager.getSessionId()));
+    if (expected) assert.equal(queries.length, 1);
+    assert.ok(!JSON.stringify(session.sessionManager.getBranch()).includes("boss_rotate"));
+    assert.deepEqual(summaries().map((entry) => entry.details.astraRewrite.elapsedMs), durations);
+  });
+}
+
+test("same model ID on another provider keeps native threshold compaction", async (t) => {
+  const host = await offlineSession(t, "other");
+  span(host);
+  host.faux.setResponses([host.reply("native")]);
+  await threshold(host.session);
+  assert.equal(host.summaries()[0].fromHook, false);
+  assert.match(host.summaries()[0].summary, /<read-files>/);
+});
+
+test("a failed threshold does not consume overflow recovery", async (t) => {
+  const host = await offlineSession(t, "openai");
+  const { session, faux, reply, summaries } = host;
+  span(host);
+  faux.setResponses([failed(reply), reply("recovered")]);
+  await threshold(session);
+  assert.equal(await session._runAutoCompaction("overflow", true), true);
+  assert.equal(faux.state.callCount, 2);
+  assert.equal(summaries()[0].fromHook, false);
+});
+
+test("overflow preempts an active rewrite but starts its own summary only after it drains", { timeout: 5000 }, async (t) => {
+  const host = await offlineSession(t, "openai");
+  const { session, faux, reply, summaries } = host;
+  span(host);
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  faux.setResponses([async (_, opts) => {
+    started.resolve(opts.signal);
+    await release.promise;
+    return reply("superseded");
+  }, reply("recovered")]);
+  const first = threshold(session);
+  const signal = await started.promise;
+  const recovery = session._runAutoCompaction("overflow", true);
+  await setImmediate();
+  const calls = faux.state.callCount;
+  release.resolve();
+  assert.deepEqual(await Promise.all([first, recovery]), [false, true]);
+  assert.equal(signal.aborted, true);
+  assert.equal(calls, 1);
+  assert.equal(faux.state.callCount, 2);
+  assert.equal(summaries().length, 1);
+  assert.match(summaries()[0].summary, /^recovered/);
+});
+
+test("prefix-only split reuses prior text and index without a history call or stripping literal tags", async (t) => {
+  const { session, faux, reply, summaries } = await offlineSession(t, "openai");
+  const sm = session.sessionManager;
+  const first = sm.appendMessage(user("Split request"));
+  const literal = "\n\n<read-files>\nexample\n</read-files>";
+  sm.appendCompaction(`Keep this${literal}${literal}`, first, 123, { readFiles: ["example"], modifiedFiles: [] }, false);
+  const cut = sm.appendMessage(reply(retained));
+  faux.setResponses([reply(`Follow up${literal}`)]);
+  await threshold(session);
+  assert.equal(faux.state.callCount, 1);
+  const saved = summaries().at(-1);
+  assert.equal(saved.summary, `Keep this${literal}\n\n---\n\n**Turn Context (split turn):**\n\nFollow up${literal}`);
+  assert.deepEqual(saved.details.readFiles, ["example"]);
+  assert.equal(saved.firstKeptEntryId, cut);
 });
