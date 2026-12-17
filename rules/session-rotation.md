@@ -1,7 +1,6 @@
 # Main session rotation
 
-At creation, give each todo its outcome, inputs, dependencies, decisions, constraints and check.
-Put relevant file paths in its description or metadata.
+Give each todo its outcome, inputs (including paths), dependencies, decisions, constraints and check.
 At meaningful task boundaries, decide before auto-compaction, without waiting for a reminder or slow summaries.
 If the next task needs little prior context and a short handoff suffices, prefer same-pane `boss_rotate` over summarizing.
 Keep the cache for continuous work; honor requests to stay and leave native compaction as fallback.
@@ -15,13 +14,13 @@ Use `boss_handover` only for explicit cross-tab handoffs.
    Block both routes for untracked children or any live work the tool cannot transfer, including watches, monitors and loops.
 2. Check every open todo, especially unstarted ones: could a successor start or identify the blocker without chat history?
    Fill gaps in the existing todos or stay.
-3. Call the tool with `reason` alone; follow ticket instructions.
-   Write only two things in `scratch/handoff-<name>.md`:
-   - Overall plan and current conclusions, including revised instructions and limits.
-   - Next step pointing to its todo.
+3. Call with `reason` alone; follow ticket instructions.
+   Give `boss_rotate` the same `reason` and `brief: {plan, next}` when supported. sb writes the note.
+   - `plan`: overall plan, final decisions and limits only.
+   - `next`: one step pointing to its todo.
 
-   Leave history out, work details in the ledger and startup instructions to sb.
-4. Call again with `reason` and `handoff` path; once scheduled, end the turn immediately.
+   For path-only tools, write just those two parts to `scratch/handoff-<name>.md` and pass `reason` and `handoff` instead.
+4. End the turn once scheduled.
    If unavailable or refused before switching, stay only with confirmed ownership.
    Never force `/new`, stop work or open another tab to bypass refusal.
 
@@ -32,6 +31,6 @@ Even on an early wake, follow sb startup instructions first: if needed, `todo` i
 Verify the ledger, live work, `MonitorList` and `LoopList`.
 Until all receipts match, recovery only: keep both records, recheck this transfer alone and alert the tower if unresolved.
 Never replay commands or recreate transferred jobs.
-After acceptance, read the note, target todo and referenced inputs before resuming.
+After acceptance, use the brief or read the note, then `todo get` the target and read its inputs.
 Process user messages before queued events; apply each event once, without new authority.
 Across tabs only, confirm takeover via `call_peer` to `caller`; the old main then follows sb's demotion and rename instructions.

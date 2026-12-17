@@ -109,9 +109,12 @@ For Astra and Sol, the installer follows the [Codex rule][codex-compaction]: 90%
 |---|---:|---:|---:|
 | `claude-bridge/claude-opus-5-5` | 1,000,000 | 300,000 | 500,000 |
 | `claude-bridge/claude-sonnet-5-5` | 1,000,000 | 300,000 | 500,000 |
-| `openai-codex/gpt-6.3-astra` | 272,000 | 200,000 | 244,800 |
-| `openai/gpt-6.3-astra` | 272,000 | 200,000 | 244,800 |
+| `openai-codex/gpt-6.3-astra` | 272,000 | Off | 244,800 |
+| `openai/gpt-6.3-astra` | 272,000 | Off | 244,800 |
 | `openai-codex/gpt-6.2-sol` | 500,000 | 300,000 | 450,000 |
+
+Astra uses only pi’s native threshold for automatic compaction. This avoids starting a second summary when a child result arrives during idle compaction.
+At a change of task, a main can [rotate in the same pane](../rules/session-rotation.md) instead of carrying the previous conversation into unrelated work.
 
 The installer sets each listed model’s `reserveTokens` to the context window minus the native threshold and leaves `keepRecentTokens` unchanged.
 Other models keep the 300,000-token idle threshold and their existing pi settings, including `openai/gpt-6.2-sol`, whose window is 272,000.
