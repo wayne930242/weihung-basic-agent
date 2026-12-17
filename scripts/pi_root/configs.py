@@ -596,15 +596,19 @@ def compaction_overrides(policy: dict) -> dict[str, dict[str, int]]:
         if not re.fullmatch(r"[\w.-]+(?:/[^/,\s*?\[\]]+)+", key) or not isinstance(rule, dict):
             raise ValueError(f"pi/compaction.json: expected an exact provider/model and settings object for {key}")
         window = tokens(rule.get("contextWindow"), f"{key}.contextWindow")
-        idle = tokens(rule.get("idleTokens"), f"{key}.idleTokens")
         if rule.get("nativeTokens") == "codex":
             # Codex ModelInfo::auto_compact_token_limit uses the full window, not the usable input budget.
             limit = tokens(rule.get("autoCompactTokenLimit", window), f"{key}.autoCompactTokenLimit")
             native = min(window * 9 // 10, limit)
         else:
             native = tokens(rule.get("nativeTokens"), f"{key}.nativeTokens")
-        if not idle < native < window:
-            raise ValueError(f"pi/compaction.json: {key} requires idleTokens < native threshold < contextWindow")
+        if not 0 < native < window:
+            raise ValueError(f"pi/compaction.json: {key} requires 0 < native threshold < contextWindow")
+        if "idleTokens" not in rule:
+            raise ValueError(f"pi/compaction.json: {key} requires idleTokens (null disables idle compaction)")
+        idle = rule["idleTokens"]
+        if idle is not None and tokens(idle, f"{key}.idleTokens") >= native:
+            raise ValueError(f"pi/compaction.json: {key} requires idleTokens < native threshold")
         overrides[key] = {"reserveTokens": window - native}
     return overrides
 

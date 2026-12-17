@@ -22,7 +22,7 @@ os.environ["PATH"] = path_without_agy()
 JEV_FORK = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
 JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
 JEV_SCOPED = "npm:@lienat/pi-jev-compaction@0.1.3"
-ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.15.1"
+ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.17.0"
 ANCHORLOOP_ENTRY = {"source": ANCHORLOOP_SOURCE, "extensions": ["-pi/ttsr.ts"]}
 
 
@@ -49,6 +49,225 @@ def pi_settings_write(ctx: Context, args: list[str]) -> list[packages.Package]:
     ctx.settings_path.write_text(json.dumps(data))
     return [p for p in entries if "pi-jev-compaction" in packages.package_source(p)
             and not (isinstance(p, dict) and p.get("extensions") == [])]
+
+
+class MonitorSwitchTests(unittest.TestCase):
+    upstream = "npm:pi-loop-monitor@0.2.8"
+    replacement = "npm:pi-todo-monitor@0.2.0"
+    user_package = {"source": "npm:pi-loop-monitor-extra@1.0.0", "extensions": ["mine.ts"]}
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name)
+        self.agent = self.home / ".pi/agent"
+        self.agent.mkdir(parents=True)
+        self.settings = self.agent / "settings.json"
+        self.marker = self.agent / ".weihung-agent-root.json"
+
+    def monitors(self) -> list[packages.Package]:
+        current = json.loads(self.settings.read_text()).get("packages", [])
+        return [item for item in current if packages.package_id(item, self.agent) in
+                {"npm:pi-loop-monitor", "npm:pi-todo-monitor"}]
+
+    def test_fresh_install_and_reinstall_load_only_the_fork(self) -> None:
+        run_script("install.sh", self.home, "--skip-external", "--no-overlay")
+        self.assertEqual(self.monitors(), [self.replacement])
+        first = self.settings.read_bytes()
+        run_script("install.sh", self.home, "--skip-external", "--no-overlay")
+        self.assertEqual(self.settings.read_bytes(), first)
+
+    def test_upgrade_replaces_managed_pins_and_uninstall_restores_the_original_filters(self) -> None:
+        self.assert_managed_upgrade(self.upstream, "npm:pi-todo-ledger@0.20.0", "npm:pi-anchorloop@3.15.1")
+
+    def test_upgrade_from_the_previous_fork_and_ledger_keeps_anchorloop(self) -> None:
+        self.assert_managed_upgrade("npm:pi-todo-monitor@0.1.0", "npm:pi-todo-ledger@0.21.0", ANCHORLOOP_SOURCE)
+
+    def assert_managed_upgrade(self, monitor: str, ledger: str, anchor: str) -> None:
+        original = {"source": "npm:pi-loop-monitor", "extensions": ["mine.ts"]}
+        self.marker.write_text(json.dumps({"previous_packages": [original], "retired_packages": [], "anchorloop": anchor}))
+        self.settings.write_text(json.dumps({"packages": [monitor, ledger, {"source": anchor, "extensions": ["-pi/ttsr.ts"]}]}))
+        for _ in range(2):
+            run_script("install.sh", self.home, "--skip-external", "--no-overlay")
+            installed = json.loads(self.settings.read_text())["packages"]
+            self.assertEqual(self.monitors(), [self.replacement])
+            self.assertEqual(anchorloop_entries(installed), [ANCHORLOOP_ENTRY])
+            self.assertEqual([p for p in installed if packages.package_id(p, self.agent) == "npm:pi-todo-ledger"],
+                             ["npm:pi-todo-ledger@0.22.0"])
+        run_script("uninstall.sh", self.home, "--skip-external")
+        self.assertEqual(json.loads(self.settings.read_text())["packages"], [original])
+
+    def test_upgrade_collapses_conflicting_specs_and_restores_only_the_user_spec(self) -> None:
+        prior = {"source": "npm:pi-loop-monitor", "extensions": ["custom.ts"]}
+        self.marker.write_text(json.dumps({"previous_packages": [self.user_package, prior], "retired_packages": []}))
+        self.settings.write_text(json.dumps({"packages": [self.user_package, self.upstream, prior,
+                                                         "npm:pi-todo-monitor", "npm:pi-todo-monitor@0.0.1"]}))
+        run_script("install.sh", self.home, "--skip-external", "--no-overlay")
+        self.assertEqual(self.monitors(), [self.replacement])
+        self.assertIn(self.user_package, json.loads(self.settings.read_text())["packages"])
+        run_script("uninstall.sh", self.home, "--skip-external")
+        self.assertEqual(json.loads(self.settings.read_text())["packages"], [self.user_package, prior])
+
+    def test_uninstall_after_failed_upgrade_removes_the_old_managed_pin(self) -> None:
+        for skip_external in (False, True):
+            for retired in ([], [self.upstream]):
+                with self.subTest(skip_external=skip_external, retired=retired):
+                    ctx = Context(self.home, {"previous_packages": [], "retired_packages": retired,
+                                              "integration_installed": False})
+                    self.settings.write_text(json.dumps({"packages": [self.upstream, self.user_package]}))
+                    packages.plan(ctx)
+                    ctx.save()
+                    with mock.patch.object(external, "run", side_effect=OSError("fork unavailable")), \
+                            self.assertRaisesRegex(OSError, "fork unavailable"):
+                        packages.install_pins(ctx, [self.replacement])
+                    self.assertEqual(self.monitors(), [self.upstream])
+                    # Uninstall reads the saved marker, not the failed install's in-memory state.
+                    with mock.patch.object(external, "run") as run:
+                        packages.restore(Context(self.home, json.loads(self.marker.read_text()), skip_external))
+                    self.assertEqual(json.loads(self.settings.read_text())["packages"], [self.user_package])
+                    if skip_external:
+                        run.assert_not_called()
+                    else:
+                        run.assert_called_once_with(["pi", "remove", self.upstream], self.home)
+
+    def test_uninstall_after_a_fork_pin_bump_still_removes_the_earlier_managed_pin(self) -> None:
+        prefix, patch = self.replacement.rsplit(".", 1)
+        bumped = f"{prefix}.{int(patch) + 1}"
+        pins = [bumped if p == self.replacement else p for p in packages.PACKAGES]
+        with mock.patch.object(packages, "MONITOR_PACKAGE", bumped), mock.patch.object(packages, "PACKAGES", pins):
+            for skip_external in (False, True):
+                for previous in ([], [self.replacement]):
+                    with self.subTest(skip_external=skip_external, previous=previous):
+                        self.settings.write_text(json.dumps({"packages": [self.replacement]}))
+                        ctx = Context(self.home, {"previous_packages": previous, "retired_packages": [],
+                                                  "integration_installed": False}, skip_external)
+                        with mock.patch.object(external, "run") as run:
+                            packages.restore(ctx)
+                        self.assertEqual(self.monitors(), previous)
+                        if previous or skip_external:
+                            run.assert_not_called()
+                        else:
+                            run.assert_called_once_with(["pi", "remove", bumped], self.home)
+
+    def test_uninstall_preserves_the_users_upstream_spec_and_filters(self) -> None:
+        custom = {"source": "npm:pi-loop-monitor@0.2.7", "extensions": ["mine.ts"]}
+        for previous, active, expected in (([self.upstream], [self.upstream], self.upstream),
+                                           ([custom], [self.upstream], custom), ([], [custom], custom),
+                                           ([], [self.upstream, custom], custom)):
+            with self.subTest(previous=previous, active=active):
+                self.settings.write_text(json.dumps({"packages": active}))
+                ctx = Context(self.home, {"previous_packages": previous, "integration_installed": False})
+                with mock.patch.object(external, "run") as run:
+                    packages.restore(ctx)
+                self.assertEqual(self.monitors(), [expected])
+                run.assert_not_called()
+
+    def test_uninstall_restores_a_custom_retired_monitor_even_without_a_previous_entry(self) -> None:
+        custom = {"source": self.upstream, "extensions": ["mine.ts"]}
+        ctx = Context(self.home, {"previous_packages": [], "retired_packages": [custom]}, skip_external=True)
+        self.settings.write_text(json.dumps({"packages": [self.replacement]}))
+        packages.restore(ctx)
+        self.assertEqual(self.monitors(), [custom])
+
+    def test_failed_switch_from_both_names_keeps_only_the_users_monitor_or_the_old_pin(self) -> None:
+        old = {"source": "npm:pi-loop-monitor", "extensions": ["old.ts"]}
+        fork = {"source": "npm:pi-todo-monitor@0.0.1", "extensions": ["fork.ts"]}
+        for previous, drop, keep in (([], [self.replacement], self.upstream),
+                                     ([old], [self.upstream, self.replacement], old),
+                                     ([fork], [self.upstream], fork), ([], [self.upstream], fork)):
+            with self.subTest(previous=previous, keep=keep):
+                ctx = Context(self.home, {"previous_packages": previous, "retired_packages": []})
+                self.settings.write_text(json.dumps({"packages": [*drop, self.user_package, keep]}))
+                packages.plan(ctx)
+
+                def fail(args: list[str], home: Path) -> None:
+                    self.assertEqual(args, ["pi", "install", self.replacement])
+                    self.assertEqual(self.monitors(), [self.replacement])
+                    raise OSError("fork unavailable")
+
+                with mock.patch.object(external, "run", fail), self.assertRaisesRegex(OSError, "fork unavailable"):
+                    packages.install_pins(ctx, [self.replacement])
+                self.assertEqual(json.loads(self.settings.read_text())["packages"], [self.user_package, keep])
+                ctx.skip_external = True
+                packages.restore(ctx)
+                self.assertEqual(self.monitors(), [] if keep == self.upstream else [keep])
+
+    def test_conflicting_edits_after_install_require_a_choice(self) -> None:
+        original = json.dumps({"packages": [{"source": self.upstream, "extensions": []},
+                                            {"source": self.replacement, "extensions": ["mine.ts"]}]})
+        self.settings.write_text(original)
+        with self.assertRaisesRegex(ValueError, "pi-loop-monitor.*pi-todo-monitor"):
+            packages.plan(Context(self.home, {"previous_packages": []}))
+        self.assertEqual(self.settings.read_text(), original)
+
+    def test_conflicting_user_monitors_stop_before_the_first_install(self) -> None:
+        original = json.dumps({"packages": [{"source": self.upstream, "extensions": ["old.ts"]}, self.replacement]})
+        self.settings.write_text(original)
+        with self.assertRaisesRegex(ValueError, "pi-loop-monitor.*pi-todo-monitor"):
+            packages.plan(Context(self.home, {}, first_install=True))
+        self.assertEqual(self.settings.read_text(), original)
+        self.assertFalse(self.marker.exists())
+
+    def test_restore_rejects_a_marker_with_both_user_monitors_before_making_changes(self) -> None:
+        ctx = Context(self.home, {"previous_packages": [self.upstream, {"source": self.replacement}]})
+        installed = json.dumps({"packages": [self.replacement]})
+        self.settings.write_text(installed)
+        with mock.patch.object(external, "run") as run, self.assertRaisesRegex(ValueError, "pi-loop-monitor.*pi-todo-monitor"):
+            packages.restore(ctx)
+        self.assertEqual(self.settings.read_text(), installed)
+        run.assert_not_called()
+
+    def test_external_switch_is_exclusive_even_if_install_fails_and_is_retried(self) -> None:
+        old = {"source": self.upstream, "extensions": ["user.ts"]}
+        original = {"packages": [self.user_package, old], "enabledModels": ["user/model"]}
+        self.settings.write_text(json.dumps(original))
+        loops = self.home / ".pi/loops/loops-example.json"
+        loops.parent.mkdir()
+        loops.write_text('{"loops":[{"id":"1"}]}')
+        (self.agent / "npm").mkdir()
+        (self.agent / "npm/package.json").write_text(json.dumps({"dependencies": {"pi-loop-monitor": "0.2.8"}}))
+        removed: list[str] = []
+        fail = True
+
+        def run(args: list[str], home: Path) -> None:
+            self.assertEqual(home, self.home)
+            if args[:2] == ["pi", "install"]:
+                self.assertLessEqual(len(pi_settings_write(ctx, args)), 1, args)
+                self.assertEqual(self.monitors(), [self.replacement], args)
+                if args[2] == self.replacement and fail:
+                    # A running pi session can save unrelated preferences while the download runs.
+                    current = json.loads(self.settings.read_text())
+                    current["defaultModel"] = "other"
+                    current["packages"].append("npm:user-added")
+                    self.settings.write_text(json.dumps(current))
+                    raise OSError("monitor install failed")
+            if args[:2] == ["npm", "uninstall"]:
+                self.assertEqual(self.monitors(), [self.replacement])
+                removed.append(args[2])
+
+        ctx = Context(self.home, {"previous_packages": [self.user_package], "retired_packages": [],
+                                  "playwriter_preinstalled": True, "agent_desktop_preinstalled": True})
+        with mock.patch.object(external, "run", run), mock.patch.object(external, "require"), \
+                mock.patch.object(external, "capture", return_value=""), mock.patch.object(resources, "install_ported_resources"):
+            packages.plan(ctx)
+            with self.assertRaisesRegex(OSError, "monitor install failed"):
+                packages.apply(ctx)
+            self.assertEqual(self.monitors(), [old])
+            self.assertEqual(json.loads(self.settings.read_text()), {
+                **original, "packages": [self.user_package, old, JEV_ORIGINAL, "npm:user-added"], "defaultModel": "other",
+            })
+            self.assertEqual(removed, [])
+            fail = False
+            packages.plan(ctx)
+            packages.apply(ctx)
+        self.assertEqual(removed, ["pi-loop-monitor"])
+        self.assertEqual(self.monitors(), [self.replacement])
+        self.assertIn(self.user_package, json.loads(self.settings.read_text())["packages"])
+        self.assertEqual(json.loads(self.settings.read_text())["enabledModels"], original["enabledModels"])
+        self.assertEqual(loops.read_text(), '{"loops":[{"id":"1"}]}')
+        ctx.skip_external = True
+        packages.restore(ctx)
+        self.assertEqual(self.monitors(), [], "an old managed pin does not become a user package")
 
 
 class PackageTests(unittest.TestCase):

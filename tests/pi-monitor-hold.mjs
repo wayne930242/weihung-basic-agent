@@ -79,14 +79,14 @@ test("a hold prompt dropped while another wake runs is sent at the next hold", (
   h.exitHeld();
   h.state.idle = false;
   h.flush();
-  assert.deepEqual(h.sent, [], "pi-loop-monitor's started notice took the turn");
+  assert.deepEqual(h.sent, [], "the monitor's started notice took the turn");
   h.state.idle = true;
   assert.equal(h.exitHeld(), true);
   h.flush();
   assert.match(h.sent[0], /Your turn ended while monitors/);
 });
 
-test("session shutdown forgets the monitors pi-loop-monitor stops with it", () => {
+test("session shutdown forgets the child's running monitors", () => {
   const h = harness();
   h.started("m1", "dev server");
   h.handlers.get("session_shutdown")({});
@@ -97,7 +97,7 @@ const agent = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent");
 const hostManifest = join(agent, "npm/node_modules/pi-straw-boss/package.json");
 
 test("the channel matches the one the installed pi-straw-boss host asks", { skip: !existsSync(hostManifest) && "pi-straw-boss not installed" }, () => {
-  const protocol = createRequire(hostManifest).resolve("@nubl/maestro/adapters/pi/child/protocol");
+  const protocol = createRequire(hostManifest).resolve("@weihung1017/maestro/adapters/pi/child/protocol");
   const source = readFileSync(protocol, "utf-8");
   assert.match(source, new RegExp(`EXIT_HOLD_CHANNEL = "${EXIT_HOLD_CHANNEL}"`));
 });

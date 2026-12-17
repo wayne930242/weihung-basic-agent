@@ -24,7 +24,7 @@ Start processes that outlive the command (servers, watchers) with `MonitorCreate
 
 ## User rules
 
-Read the matching `~/.pi/agent/rules/` file before its work: `deployment.md` (deploy), `dependencies.md` (packages), `clean-architecture.md` (design/refactor), `ui-design.md` (UI), `browser.md` (automation), `presenting.md` (explanations, reports, confirmations), `system-dialogs.md` (Mac password, keychain, certificate or Touch ID prompts; e.g. private `docker pull`, `security`, `codesign`, interactive `sudo`), `session-rotation.md` (long-lived mains), and `go.md`, `python.md`, `shell.md`, `typescript.md`, `markdown.md`.
+First read matching `~/.pi/agent/rules/`: `deployment.md` (deploy), `dependencies.md` (packages), `clean-architecture.md` (design/refactor), `ui-design.md` (UI), `browser.md` (automation), `presenting.md` (explanations, reports, confirmations), `system-dialogs.md` (Mac password, keychain, certificate or Touch ID prompts; e.g. private `docker pull`, `security`, `codesign`, interactive `sudo`), `session-rotation.md` (mains: todos, task changes, pickup), and `go.md`, `python.md`, `shell.md`, `typescript.md`, `markdown.md`.
 
 ## Model and dispatch
 

@@ -1,6 +1,36 @@
-# Rotating a long-lived session
+# Main session rotation
 
-A long-lived main (a standing session, or a coordinator that runs for days) rotates its session only on a concrete problem: the session repeatedly stalls (pi stops answering keys for seconds) because of its own long history, or compaction has visibly lost context the work needs. A milestone, a long history, or a doctor nudge alone is no reason, because a new session starts without the prompt cache.
-To rotate, write `scratch/handoff-<name>.md` with the goal and the anchor command and result. `boss_handover` (pi-straw-boss 0.89.0 or newer) carries the todo list itself: it writes the list, ids, anchors, and evidence included, to `scratch/handoff-<name>.todos.json`, and the successor restores it with `todo` `import` (pi-todo-ledger 0.2.0 or newer). With an older pair, the handoff also lists the status of each open todo.
-List the monitors and loops to recreate, the replies you owe and to whom, and the branches and worktrees in flight. Quote the user's last instructions verbatim.
-Then open your successor yourself with `boss_handover {handoff: "scratch/handoff-<name>.md", reason: <the concrete problem>}`: it opens a new tab in your workspace with a pi under your name and kind whose first prompt is the handoff. Only where `boss_handover` is missing (pi-straw-boss before 0.82.0), open it yourself with `herdr tab create` and start pi there on the handoff; never ask the user to run `/new`. The new session reads the handoff, restates the check on an `Anchor:` line, imports the todo file its first prompt names (or, without one, restores the open todos from the handoff), recreates the monitors and loops, and keeps the kind it was opened with (it runs `boss_duty` only when the handoff names a different kind). Then it tells the old session by intercom (the handoff names its id) that it took over. The old main then gives up its role, because towers route standing work by kind and name, and two standing mains of one name both get it: it runs `boss_duty coordinator` (when it was standing or integrator), renames itself with `boss_rename` to `old <name> (handed over to <new id>)`, stops its monitors and loops, clears its board, and waits for its workspace's tower to close it: `boss_handover` tells the tower, which closes the old main once its successor is live, whoever opened it. With no tower in the workspace, the user closes it. Never run `/new`, kill a process, or stop running work to rotate.
+Give each todo its outcome, inputs (including paths), dependencies, decisions, constraints and check.
+At meaningful task boundaries, decide before auto-compaction, without waiting for a reminder or slow summaries.
+If the next task needs little prior context and a short handoff suffices, prefer same-pane `boss_rotate` over summarizing.
+Keep the cache for continuous work; honor requests to stay and leave native compaction as fallback.
+Use `boss_handover` only for explicit cross-tab handoffs.
+
+## Before yielding
+
+1. Local tab mains only; exclude towers, trains, remote turns and other devices' mains.
+   Defer for open train steps, user dialogs or queued messages.
+   Account for every child, review pair, pending reply, watch, monitor and loop.
+   Block both routes for untracked children or any live work the tool cannot transfer, including watches, monitors and loops.
+2. Check every open todo, especially unstarted ones: could a successor start or identify the blocker without chat history?
+   Fill gaps in the existing todos or stay.
+3. Call with `reason` alone; follow ticket instructions.
+   Give `boss_rotate` the same `reason` and `brief: {plan, next}` when supported. sb writes the note.
+   - `plan`: overall plan, final decisions and limits only.
+   - `next`: one step pointing to its todo.
+
+   For path-only tools, write just those two parts to `scratch/handoff-<name>.md` and pass `reason` and `handoff` instead.
+4. End the turn once scheduled.
+   If unavailable or refused before switching, stay only with confirmed ownership.
+   Never force `/new`, stop work or open another tab to bypass refusal.
+
+## Takeover
+
+Honor emergency stops immediately.
+Even on an early wake, follow sb startup instructions first: if needed, `todo` import the named snapshot or source session once before creating todos.
+Verify the ledger, live work, `MonitorList` and `LoopList`.
+Until all receipts match, recovery only: keep both records, recheck this transfer alone and alert the tower if unresolved.
+Never replay commands or recreate transferred jobs.
+After acceptance, use the brief or read the note, then `todo get` the target and read its inputs.
+Process user messages before queued events; apply each event once, without new authority.
+Across tabs only, confirm takeover via `call_peer` to `caller`; the old main then follows sb's demotion and rename instructions.

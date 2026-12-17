@@ -11,10 +11,11 @@ export default function idleCompaction(pi: ExtensionAPI): void {
   const check = (ctx: ExtensionContext): void => {
     pending = undefined;
     if (compacting || !ctx.isIdle() || ctx.hasPendingMessages()) return;
-    const tokens = ctx.getContextUsage()?.tokens;
     const model = ctx.model;
     const rule = model && models.get(`${model.provider}/${model.id}`);
-    const threshold = rule?.idleTokens ?? COMPACTION_THRESHOLD;
+    const threshold = rule ? rule.idleTokens : COMPACTION_THRESHOLD;
+    if (threshold === null) return;
+    const tokens = ctx.getContextUsage()?.tokens;
     if (tokens == null || !Number.isFinite(tokens) || tokens <= threshold) return;
     compacting = true;
     ctx.compact({

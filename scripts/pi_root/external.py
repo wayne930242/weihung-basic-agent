@@ -25,9 +25,8 @@ def require(tool: str, hint: str) -> None:
         raise ValueError(f"{tool} is not on PATH; {hint}")
 
 
-# npm 12 fetches no git dependency unless allow-git says so, and pi's package tree has one: pinned pi-straw-boss depends on
-# @nubl/maestro by git ref. Every `pi` command that installs or removes a package rebuilds that tree, so each gets the opt-in;
-# a value the caller set wins.
+# npm 12 blocks Git dependencies by default. A pi install or removal can rebuild an older tree that still uses them.
+# The current pi-straw-boss pins @weihung1017/maestro on npm. An explicit allow-git setting from the caller wins.
 PI_TREE_ALLOW_GIT = ("npm_config_allow_git", "all")
 
 
