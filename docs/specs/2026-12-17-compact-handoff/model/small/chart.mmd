@@ -1,0 +1,30 @@
+---
+title: "Live handoff"
+---
+stateDiagram-v2
+  direction LR
+  state "At the same time" as all {
+    state "指揮權" as r0 {
+      s0: 第 1 位主代理指揮
+      s1: 已準備移交
+      s2: 等待接班者認領
+      s3: 接班者已認領
+      s4: 已收到簽收
+      s5: 第 2 位主代理指揮
+      [*] --> s0
+      s0 --> s1: 暫停下令
+      s1 --> s2: 換工作階段
+      s2 --> s3: 認領
+      s3 --> s4: 核對簽收
+      s4 --> s5: 開始指揮
+    }
+    --
+    state "子代理" as r1 {
+      s6: 子代理工作中
+      s7: 回報待收
+      s8: 回報已處理
+      [*] --> s6
+      s6 --> s7: 送來回報
+      s7 --> s8: 處理回報 [when 第 1 位主代理指揮 or 第 2 位主代理指揮]
+    }
+  }
