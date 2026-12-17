@@ -23,6 +23,12 @@ The first synthetic model request after recovery contained the main role, the he
 
 A separate pi 1.10.0 run invoked `MonitorCreate` through a model tool call and replaced the session twice before exit. Each case had one launch and one exit. The unchanged checkout had one witness attributed to the original session. Moving the branch head produced no witness and the todo refused completion. Copied text is not proof.
 
+### Follow-up: the first message after recovery
+
+At `c0a4cb7a`, two monitor notices had already started aborted turns before the held user message reached the journal. With pi-straw-boss `55558133` and pi-todo-monitor `2c66ffd9`, the monitor still records completions and due times while the main checks receipts. Before sending a notice, it emits `todo-monitor:before-delivery` with `{ v: 1, sessionId, defer: false }`. The matching main sets `defer` while the transfer is unresolved. The notice stays in the queue for the next settlement or heartbeat. This signal grants no control.
+
+Both repeated SDK scenarios withheld the activation reply on the initial attempt and two explicit retries. The next `/sb-rotate retry` succeeded. The held message came first in the model input, exactly once, with no earlier aborted turn. One run delivered both child results. In the other, the successor received the worker's question, cancelled the original reviewer and received one cancellation result. Each run delivered the marker completion and the scheduled wake once. The separate branch evidence check again accepted the unchanged commit and rejected the changed one.
+
 ### Repeat the repository checks
 
 Run each command from the corresponding checkout. The SDK scenarios above also used a disposable cross-package harness. The repository tests cover the components and failure cases separately.
