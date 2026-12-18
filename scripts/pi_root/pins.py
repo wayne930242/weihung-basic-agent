@@ -86,9 +86,9 @@ PACKAGES = [
     "npm:pi-evals@0.14.0",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.7.0",
-    "npm:@narumitw/pi-goal@0.58.2",
+    "npm:@narumitw/pi-goal@0.58.3",
     # Named provider OAuth accounts (several Codex logins, like cc switch for Claude); switching is manual, never automatic rotation.
-    "npm:@narumitw/pi-accounts@0.54.13",
+    "npm:@narumitw/pi-accounts@0.54.14",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.49.0",
     # Directory layers: a trusted folder with .pi/layer.json gives its skills, prompts, context, path-scoped rules and MCP servers
