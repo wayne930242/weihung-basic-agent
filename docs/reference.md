@@ -135,6 +135,35 @@ After changing the policy, rerun the installer and reload pi.
 
 [codex-compaction]: https://github.com/openai/codex/blob/main/codex-rs/protocol/src/openai_models.rs
 
+#### Astra
+
+```text
+User file     ~/.pi/agent/astra-compaction.json (optional; run /reload after editing)
+Default       Latest available claude-bridge Haiku, then latest openai-codex Luna
+Override      models replaces both defaults. Use exact provider/model IDs in order.
+Disable       {"enabled": false} or {"models": []}. Invalid files disable background calls.
+Start         At 200,000 tokens, prepare a short summary while Astra keeps working.
+Fallback      Skip unavailable or oversized requests. Try the next model on error,
+              incomplete output or a 90-second timeout. The session stays on Astra.
+Apply         At pi's native threshold, keep the original tail and all later messages.
+              If no valid draft is ready, Astra writes the short summary then.
+              Manual compaction and overflow recovery use pi's own summaries.
+```
+
+```json
+{
+  "enabled": true,
+  "models": ["claude-bridge/claude-haiku-5-5", "openai-codex/gpt-6-luna"]
+}
+```
+
+```text
+Retired compaction packages (removed on install; uninstall restores prior user entries):
+  git:github.com/wayne930242/pi-jev-compaction
+  npm:pi-jev-compaction
+  npm:@lienat/pi-jev-compaction
+```
+
 ### Ported resources
 
 - **Optional plugins** (only when an overlay declares them and their checkouts exist): installed as pi packages. Without a checkout the installer prints that it skipped the plugin, and a failing `pi install` for one only warns.
