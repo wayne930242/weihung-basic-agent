@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -13,6 +13,9 @@ const extensions = manifest.pi.extensions.filter((p) => p.endsWith("compaction.t
   .map((p) => fileURLToPath(new URL(p, root)));
 
 // Resolve the installed host and its own pi-ai, even in a worktree without node_modules.
+const cli = process.env.PATH.split(delimiter).map((dir) => join(dir, "pi")).find(existsSync);
+const sdk = findPackageJSON("@earendil-works/pi-coding-agent", cli ? realpathSync(cli) : import.meta.url);
+
 function loadPackage(manifest) {
   const { main } = JSON.parse(readFileSync(manifest, "utf8"));
   return import(pathToFileURL(join(dirname(manifest), main)));
@@ -33,8 +36,6 @@ async function offlineSession(t, provider, beforeCompact = () => {}, options = {
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const network = t.mock.method(globalThis, "fetch", () => { throw new Error("Unexpected network request"); });
   t.after(() => assert.equal(network.mock.callCount(), 0));
-  const cli = process.env.PATH.split(delimiter).map((dir) => join(dir, "pi")).find(existsSync);
-  const sdk = findPackageJSON("@earendil-works/pi-coding-agent", cli ? realpathSync(cli) : import.meta.url);
   const {
     createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, VERSION,
   } = await loadPackage(sdk);
@@ -459,4 +460,49 @@ test("prefix-only split reuses prior text and index without a history call or st
   assert.equal(saved.summary, `Keep this${literal}\n\n---\n\n**Turn Context (split turn):**\n\nFollow up${literal}`);
   assert.deepEqual(saved.details.readFiles, ["example"]);
   assert.equal(saved.firstKeptEntryId, cut);
+});
+
+test("Astra idle policy follows same-process reloads and cached factory reuse", async (t) => {
+  const { clearExtensionCache, loadExtensionsCached } = await import(
+    pathToFileURL(join(dirname(sdk), "dist/core/extensions/loader.js"))
+  );
+  const home = mkdtempSync(join(tmpdir(), "pi-idle-reload-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  t.after(() => clearExtensionCache());
+  mkdirSync(join(home, "pi/extensions"), { recursive: true });
+  const entry = join(home, "pi/extensions/idle-compaction.ts");
+  copyFileSync(new URL("pi/extensions/idle-compaction.ts", root), entry);
+  const policy = JSON.parse(readFileSync(new URL("pi/compaction.json", root), "utf8"));
+  const model = { provider: "openai-codex", id: "gpt-6.3-astra" };
+  const setThreshold = (tokens) => {
+    policy.models[`${model.provider}/${model.id}`].idleTokens = tokens;
+    writeFileSync(join(home, "pi/compaction.json"), JSON.stringify(policy));
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  async function idleCalls() {
+    const { errors, extensions } = await loadExtensionsCached([entry], home);
+    assert.deepEqual(errors, []);
+    const compact = t.mock.fn();
+    const ctx = {
+      model, compact, isIdle: () => true, hasPendingMessages: () => false,
+      getContextUsage: () => ({ tokens: 210_000 }),
+    };
+    for (const handler of extensions[0].handlers.get("agent_settled")) {
+      await handler({ type: "agent_settled", aborted: false }, ctx);
+    }
+    t.mock.timers.tick(100);
+    return compact.mock.callCount();
+  }
+
+  setThreshold(200_000);
+  assert.equal(await idleCalls(), 1);
+  setThreshold(null);
+  const reloaded = [];
+  for (let i = 0; i < 2; i++) {
+    clearExtensionCache();
+    reloaded.push(await idleCalls());
+  }
+  assert.deepEqual(reloaded, [0, 0]);
+  setThreshold(200_000);
+  assert.equal(await idleCalls(), 1, "a cached factory must read the new policy too");
 });
