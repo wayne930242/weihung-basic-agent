@@ -587,20 +587,42 @@ test("background includes only projected history and carries prior and nested fi
   assert.deepEqual(last.details.modifiedFiles, ["edited", "nested", "old"]);
 });
 
-test("a continuing tool turn commits a ready draft at the threshold without a second hook or extra turn", async (t) => {
-  const starts = [];
-  const host = await backgroundSession(t, { beforeCompact: e => { starts.push(e.reason); } });
+test("Astra retry omitting a failed tail message reuses the ready draft", async (t) => {
+  const host = await backgroundSession(t, { retry: true });
+  const { background, session, faux, reply, summaries } = host;
+  background[bridge].setResponses([reply("first draft"), reply("redundant")]);
+  await fill(host);
+  faux.setResponses([
+    reply("", { stopReason: "error", errorMessage: "503 Service Unavailable: overloaded" }),
+    reply("ok after retry"),
+  ]);
+  await session.prompt("continue");
+  await setImmediate();
+  assert.equal(session.getLastAssistantText(), "ok after retry");
+  assert.equal(background[bridge].state.callCount, 1);
+  await cross(host);
+  assert.deepEqual(summaries().map(e => e.summary), ["first draft"]);
+});
+
+test("a continuing tool turn applies one draft via the full compaction lifecycle before the next request", async (t) => {
+  const events = [];
+  const host = await backgroundSession(t, {
+    beforeCompact: e => { events.push(`before:${e.reason}`); },
+    setup(pi) {
+      pi.on("session_compact", e => { events.push(`after:${e.reason}`); });
+    },
+  });
   const { background, reply, faux, session, summaries } = host;
   background[bridge].setResponses([reply("draft")]);
   await fill(host);
   const requests = [];
   faux.setResponses([
     reply([call("offline", "a")], { stopReason: "toolUse" }),
-    (context) => { requests.push(JSON.stringify(context.messages)); return reply("done"); },
+    (context) => { events.push("next"); requests.push(JSON.stringify(context.messages)); return reply("done"); },
   ]);
   await session.prompt("next".repeat(42_000));
   assert.equal(faux.state.callCount, 4);
-  assert.deepEqual(starts, []);
+  assert.deepEqual(events, ["before:threshold", "after:threshold", "next"]);
   assert.deepEqual(summaries().map(e => e.summary), ["draft"]);
   assert.ok(summaries()[0].usage.totalTokens > 0);
   assert.match(requests[0], /draft.*keep this tail.*next/);

@@ -66,14 +66,14 @@ export type Snapshot = NonNullable<ReturnType<typeof snapshot>>;
 
 // A later native cut can move forward or split a different turn. Only hand
 // over the old cut when the exact input is still a prefix of both projections.
-export function fits(snap: Snapshot, entries: ProjectedSessionEntry[], summary: string, limit: number, native?: Preparation) {
+export function fits(snap: Snapshot, entries: ProjectedSessionEntry[], summary: string, limit: number, native: Preparation) {
   const visible = conversation(entries);
   const end = visible.findIndex(entry => entry.id === snap.input.firstKeptEntryId);
   if (end <= 0) return false;
   const previous = entries[0]?.sourceEntry;
   if (fingerprint(previous?.type === "compaction" ? previous.summary : undefined,
     visible.slice(0, end).map(entry => entry.message)) !== snap.digest) return false;
-  if (native && fingerprint(native.previousSummary,
+  if (fingerprint(native.previousSummary,
     [...native.messagesToSummarize, ...native.turnPrefixMessages].slice(0, end)) !== snap.digest) return false;
   // One very large retained message or child result can erase all the savings.
   // Let the live cut handle that case rather than immediately compacting twice.

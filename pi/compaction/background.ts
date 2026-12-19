@@ -21,9 +21,15 @@ function current(job: Job, ctx: ExtensionContext, settings: Preparation["setting
     || ctx.sessionManager.getSessionId() !== job.session) return false;
   const { length, leaf, input } = job.snap;
   const branch = ctx.sessionManager.getBranch();
-  return settings.enabled && settings.reserveTokens === input.settings.reserveTokens
-    && settings.keepRecentTokens === input.settings.keepRecentTokens && branch[length - 1]?.id === leaf
-    && !branch.slice(length).some(entry => ["context_edit", "compaction", "model_change", "branch_summary"].includes(entry.type));
+  if (!settings.enabled || settings.reserveTokens !== input.settings.reserveTokens
+    || settings.keepRecentTokens !== input.settings.keepRecentTokens || branch[length - 1]?.id !== leaf) return false;
+  const suffix = branch.slice(length);
+  return !suffix.some(entry => {
+    if (entry.type !== "context_edit") return ["compaction", "model_change", "branch_summary"].includes(entry.type);
+    // Pi omits a failed attempt before retrying. An omission entirely after
+    // the snapshot changes neither the summary nor the snapshot's kept tail.
+    return entry.replacement !== null || !suffix.some(target => target.id === entry.targetId);
+  });
 }
 
 async function generate(pi: ExtensionAPI, ctx: ExtensionContext, job: Job, models: Model[]) {
@@ -62,16 +68,14 @@ export function background(pi: ExtensionAPI) {
     job = undefined;
   }
 
-  function take(ctx: ExtensionContext, model: Model, tokensBefore: number, source: TurnEndEvent | SessionBeforeCompactEvent) {
+  function take(ctx: ExtensionContext, model: Model, { preparation }: SessionBeforeCompactEvent) {
     const pending = job;
     try {
-      if (!pending?.ready) return;
-      const native = source.type === "session_before_compact" ? source.preparation : undefined;
-      const settings = native?.settings ?? SettingsManager.inMemory(pi.getSettings()).getCompactionSettings(model);
-      if (!current(pending, ctx, settings)) return;
-      const entries = source.type === "turn_end" ? source.context.contextEntries : ctx.sessionManager.buildSessionProjection().entries;
+      const { settings, tokensBefore } = preparation;
+      if (!pending?.ready || !current(pending, ctx, settings)) return;
+      const entries = ctx.sessionManager.buildSessionProjection().entries;
       const { result, elapsedMs, backgroundModel } = pending.ready;
-      if (!fits(pending.snap, entries, result.summary, model.contextWindow - settings.reserveTokens, native)) return;
+      if (!fits(pending.snap, entries, result.summary, model.contextWindow - settings.reserveTokens, preparation)) return;
       const astraRewrite = {
         v: 1, reason: "threshold", phase: "complete", elapsedMs, backgroundModel, tokensBefore,
         summaryChars: result.summary.length, inputTokens: result.usage?.input,
@@ -84,26 +88,17 @@ export function background(pi: ExtensionAPI) {
     }
   }
 
-  function turn(event: TurnEndEvent, ctx: ExtensionContext, model: Model) {
-    if (event.outcome !== "completed" || (event.message.role === "assistant" && event.message.stopReason === "length")
-      || event.entries.some(e => e.type === "context_edit" || e.type === "compaction")) {
-      return discard();
-    }
+  // Only prepare here. Writing a compaction entry at turn_end would bypass
+  // pre-compaction guards and session_compact listeners on continuing turns.
+  function turn(event: TurnEndEvent, ctx: ExtensionContext, model: Model): void {
+    if (event.outcome === "aborted" || (event.message.role === "assistant" && event.message.stopReason === "length")
+      || event.entries.some(e => e.type === "context_edit" || e.type === "compaction")) return discard();
+    if (event.outcome !== "completed" || routes?.length === 0) return;
     const tokens = ctx.getContextUsage()?.tokens;
-    if (tokens == null || !Number.isFinite(tokens) || tokens < startTokens || routes?.length === 0) return;
+    if (tokens == null || !Number.isFinite(tokens) || tokens < startTokens) return;
     const settings = SettingsManager.inMemory(pi.getSettings()).getCompactionSettings(model);
     if (job && !current(job, ctx, settings)) discard();
-    if (!settings.enabled) return;
-    if (tokens > model.contextWindow - settings.reserveTokens) {
-      // Do not force an idle compaction. A terminating turn goes through Pi's
-      // usual threshold check; a continuing turn can commit directly here.
-      if (event.toolResults.length || event.continue || ctx.hasPendingMessages()) {
-        const result = take(ctx, model, tokens, event);
-        if (result) return { entries: [...event.entries, { type: "compaction" as const, ...result }] };
-      }
-      return;
-    }
-    if (job) return;
+    if (job || !settings.enabled || tokens > model.contextWindow - settings.reserveTokens) return;
     const models = candidates(ctx.modelRegistry.getAvailable(), routes);
     if (!models.length) return;
     const snap = snapshot(ctx, settings, tokens, startTokens);

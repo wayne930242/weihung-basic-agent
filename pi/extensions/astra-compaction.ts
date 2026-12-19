@@ -60,9 +60,7 @@ export default function astraCompaction(pi: ExtensionAPI): void {
 
   pi.on("turn_end", (event, ctx) => {
     if (active || native || !isAstra(ctx.model)) return drafts.discard();
-    const draft = drafts.turn(event, ctx, ctx.model);
-    if (draft) lastAttempt = undefined;
-    return draft;
+    drafts.turn(event, ctx, ctx.model);
   });
   pi.on("model_select", drafts.discard);
   pi.on("session_tree", drafts.discard);
@@ -98,7 +96,7 @@ export default function astraCompaction(pi: ExtensionAPI): void {
         drafts.discard();
         return { cancel: true };
       }
-      const ready = drafts.take(ctx, model, preparation.tokensBefore, event);
+      const ready = drafts.take(ctx, model, event);
       if (ready) return { compaction: ready };
       const input = history(event);
       const key = requestKey(input, model);
