@@ -53,7 +53,6 @@ class Fork(NamedTuple):
 
 
 FORKS = {
-    "github.com/wayne930242/pi-jev-compaction": Fork("fix/jev-outbound-text", "Jul1en-Lin/pi-jev-compaction", ()),
     # #123 (reviewer/judge one-shots on the isolated path) closed as superseded by #262: on upstream 0.13.0 such a call
     # gets a fresh tool-less query and no error (rerun 2026-11-20). The fork still carries its tested route, re-keyed on
     # pi's system messages, until the next fork rebase drops it; nothing breaks without it.
