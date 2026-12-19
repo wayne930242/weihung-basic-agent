@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import policy from "../compaction.json" with { type: "json" };
-
-const models = new Map(Object.entries(policy.models));
-export const COMPACTION_THRESHOLD = policy.defaultIdleTokens;
+import type policySchema from "../compaction.json";
 
 export default function idleCompaction(pi: ExtensionAPI): void {
+  // Pi can reuse this factory, and /reload leaves imported JSON in Node's module cache.
+  const policy: typeof policySchema = JSON.parse(readFileSync(new URL("../compaction.json", import.meta.url), "utf8"));
+  const models = new Map(Object.entries(policy.models));
   let compacting = false;
   let pending: ReturnType<typeof setTimeout> | undefined;
 
@@ -13,7 +14,7 @@ export default function idleCompaction(pi: ExtensionAPI): void {
     if (compacting || !ctx.isIdle() || ctx.hasPendingMessages()) return;
     const model = ctx.model;
     const rule = model && models.get(`${model.provider}/${model.id}`);
-    const threshold = rule ? rule.idleTokens : COMPACTION_THRESHOLD;
+    const threshold = rule ? rule.idleTokens : policy.defaultIdleTokens;
     if (threshold === null) return;
     const tokens = ctx.getContextUsage()?.tokens;
     if (tokens == null || !Number.isFinite(tokens) || tokens <= threshold) return;
