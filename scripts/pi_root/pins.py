@@ -1,21 +1,18 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
 BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@a25fa1fd64c56925fae7479a07d4c494e20bb729"
-JEV_SOURCE = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
-JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
-JEV_RETIRED = "npm:@lienat/pi-jev-compaction"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
 CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.3"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
-PINNED_GIT = {
-    source.partition("@")[0]: source for source in (BRIDGE_SOURCE, JEV_SOURCE)
-}
+PINNED_GIT = {BRIDGE_SOURCE.partition("@")[0]: BRIDGE_SOURCE}
 # Versioned specs keep every machine on the same release; `pi update` skips them, so bump them here.
 # Catppuccin Mocha with only official palette colors, matching Herdr, Ghostty, and SketchyBar; the filter loads Mocha alone.
 THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["themes/catppuccin-mocha.json"]}
 # Both monitors register the same tools, so the installer switches their settings entry in one step.
 UPSTREAM_MONITOR = "npm:pi-loop-monitor"
 MONITOR_PACKAGE = "npm:pi-todo-monitor@0.2.0"
+# Retire the fork and both npm variants together, including the disabled original.
+RETIRED_COMPACTION = ("git:github.com/wayne930242/pi-jev-compaction", "npm:pi-jev-compaction", "npm:@lienat/pi-jev-compaction")
 # Registry packages this setup installed before and now drops; install removes them from settings.
 # pi-curated-themes shipped a catppuccin-mocha with off-palette accents; pi-secret-drop is now part of pi-robot-hand;
 # pi-straw-boss hosts subagents since 0.110.0 (the `subagent` tools on its Maestro engine) and stands down beside
@@ -28,7 +25,7 @@ MONITOR_PACKAGE = "npm:pi-todo-monitor@0.2.0"
 RETIRED_SOURCES = ("git:github.com/wayne930242/pi-antigravity", "npm:pi-antigravity", "npm:pi-herdr-doc-review", "npm:@victor-software-house/pi-curated-themes", "npm:pi-secret-drop", "npm:pi-herdr-agents",
                    "git:github.com/wayne930242/pi-herdr-agents",
                    "git:github.com/wayne930242/straw-boss", "npm:pi-ask-user",
-                   JEV_RETIRED,
+                   *RETIRED_COMPACTION,
                    "git:github.com/wayne930242/pi-quotas",
                    # It kept a full gzip copy of the session on every checkpoint with no retention: 192 GB in a month.
                    "npm:@moyai/pi-session-hoarder",
@@ -62,9 +59,6 @@ PACKAGES = [
     THEME_PACKAGE,
     "npm:pi-open-tui@0.4.10",
     QUOTAS_SOURCE,
-    # The original extension duplicates earlier summaries. Only the adapter filters input for pi's summarizer.
-    JEV_ORIGINAL,
-    JEV_SOURCE,
     # auto-thinking: Jev picks the thinking level per prompt (Claude sessions once, at the first prompt); `/auto-thinking on|off`.
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.

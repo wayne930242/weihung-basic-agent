@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -13,6 +13,9 @@ const extensions = manifest.pi.extensions.filter((p) => p.endsWith("compaction.t
   .map((p) => fileURLToPath(new URL(p, root)));
 
 // Resolve the installed host and its own pi-ai, even in a worktree without node_modules.
+const cli = process.env.PATH.split(delimiter).map((dir) => join(dir, "pi")).find(existsSync);
+const sdk = findPackageJSON("@earendil-works/pi-coding-agent", cli ? realpathSync(cli) : import.meta.url);
+
 function loadPackage(manifest) {
   const { main } = JSON.parse(readFileSync(manifest, "utf8"));
   return import(pathToFileURL(join(dirname(manifest), main)));
@@ -33,8 +36,6 @@ async function offlineSession(t, provider, beforeCompact = () => {}, options = {
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const network = t.mock.method(globalThis, "fetch", () => { throw new Error("Unexpected network request"); });
   t.after(() => assert.equal(network.mock.callCount(), 0));
-  const cli = process.env.PATH.split(delimiter).map((dir) => join(dir, "pi")).find(existsSync);
-  const sdk = findPackageJSON("@earendil-works/pi-coding-agent", cli ? realpathSync(cli) : import.meta.url);
   const {
     createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, VERSION,
   } = await loadPackage(sdk);
@@ -54,8 +55,21 @@ async function offlineSession(t, provider, beforeCompact = () => {}, options = {
     credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false,
   });
   modelRuntime.registerNativeProvider(faux.provider);
+  const background = {};
+  for (const [name, models] of Object.entries(options.providers ?? {})) {
+    const side = fauxProvider({ provider: name, models });
+    modelRuntime.registerNativeProvider(side.provider);
+    background[name] = side;
+  }
+  if (options.providers) await modelRuntime.refresh({ allowNetwork: false });
+  const configure = (value, dir = agentDir) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "astra-compaction.json"), JSON.stringify(value));
+  };
+  if (options.config) configure(options.config);
+  if (options.project) configure(options.project, join(home, ".pi"));
   const settingsManager = SettingsManager.inMemory({
-    compaction: { enabled: true, modelOverrides: { [`${provider}/${id}`]: { reserveTokens: 27_200 } } },
+    compaction: { enabled: options.enabled ?? true, modelOverrides: { [`${provider}/${id}`]: { reserveTokens: 27_200 } } },
     cacheWarming: "off", retry: { enabled: !!options.retry, maxRetries: 1, baseDelayMs: 1,
       provider: { timeoutMs: 1234, maxRetries: 2, maxRetryDelayMs: 3456 } },
     websocketConnectTimeoutMs: 2345,
@@ -68,7 +82,7 @@ async function offlineSession(t, provider, beforeCompact = () => {}, options = {
       pi.on("session_before_compact", beforeCompact);
       options.setup?.(pi);
     }],
-    // Like the installed Jev fork, filter preparation before basic sees it.
+    // Exercise an earlier extension filtering the preparation before Basic sees it.
     extensionsOverride: (base) => ({ ...base, extensions: [...base.extensions].sort((a, b) =>
       Number(extensions.includes(a.path)) - Number(extensions.includes(b.path))) }),
   });
@@ -88,7 +102,7 @@ async function offlineSession(t, provider, beforeCompact = () => {}, options = {
   t.after(() => assert.deepEqual(errors, []));
   const branch = () => session.sessionManager.getBranch();
   const summaries = () => branch().filter((entry) => entry.type === "compaction");
-  return { session, faux, reply: fauxAssistantMessage, branch, summaries };
+  return { session, faux, reply: fauxAssistantMessage, branch, summaries, background, configure };
 }
 
 for (const provider of ["openai-codex", "openai"]) {
@@ -459,4 +473,304 @@ test("prefix-only split reuses prior text and index without a history call or st
   assert.equal(saved.summary, `Keep this${literal}\n\n---\n\n**Turn Context (split turn):**\n\nFollow up${literal}`);
   assert.deepEqual(saved.details.readFiles, ["example"]);
   assert.equal(saved.firstKeptEntryId, cut);
+});
+
+const bridge = "claude-bridge";
+const codex = "openai-codex";
+const candidate = (id, contextWindow = 500_000) => ({ id, contextWindow });
+const haiku = "claude-haiku-5-10";
+const luna = "gpt-6-luna";
+const providers = {
+  [bridge]: [candidate("claude-haiku-5-9"), candidate("claude-opus-9"), candidate(haiku)],
+  [codex]: [candidate("gpt-5.6-luna"), candidate(luna), candidate("gpt-8-luna-preview")],
+};
+const backgroundSession = (t, options = {}) => offlineSession(t, "openai", options.beforeCompact, { providers, ...options });
+
+async function fill({ session, faux, reply }) {
+  faux.setResponses([reply("start"), reply("waiting")]);
+  await session.prompt("keep permission limits " + "past".repeat(176_000));
+  await session.prompt("keep this tail " + "tail".repeat(32_000));
+  await setImmediate();
+  const count = session.getContextUsage().tokens;
+  assert.ok(count >= 200_000 && count < 244_800, `early window: ${count}`);
+}
+
+const childResult = { customType: "subagent_result", content: "late".repeat(42_000), display: true };
+async function cross({ session, faux, reply }) {
+  faux.setResponses([reply("received"), reply("sync")]);
+  await session.sendCustomMessage(childResult, { triggerTurn: true, deliverAs: "steer" });
+  await session.waitForIdle();
+}
+
+test("Astra: background stays off the critical path; one checkpoint keeps the tail and late child", { timeout: 5000 }, async (t) => {
+  const starts = [];
+  const host = await backgroundSession(t, { project: { enabled: false }, beforeCompact: e => { starts.push(e.reason); } });
+  const { session, background, branch, summaries, reply, faux } = host;
+  const release = Promise.withResolvers();
+  const calls = [];
+  background[bridge].setResponses([async (context, opts, _, model) => {
+    calls.push({ text: request(context), model, opts });
+    await release.promise;
+    return reply("checkpoint");
+  }]);
+  try {
+    await fill(host);
+    assert.equal(calls.length, 1);
+    const [{ model, text, opts }] = calls;
+    assert.equal(model.id, haiku);
+    assert.match(text, /keep permission limits/);
+    assert.match(text, /Additional focus: Rewrite a short/);
+    assert.doesNotMatch(text, /keep this tail/);
+    assert.equal(opts.cacheRetention, "none");
+    assert.equal(opts.reasoning, undefined);
+    assert.equal(session.model.id, "gpt-6.3-astra");
+    faux.setResponses([reply("still running")]);
+    await session.prompt("continue while waiting");
+    assert.equal(summaries().length, 0);
+  } finally { release.resolve(); }
+  await setImmediate();
+  t.mock.timers.tick(100);
+  await setImmediate();
+  assert.equal(summaries().length, 0, "no idle compaction");
+  await cross(host);
+  assert.deepEqual(starts, ["threshold"]);
+  assert.deepEqual(summaries().map(s => s.summary), ["checkpoint"]);
+  const [saved] = summaries();
+  assert.ok(saved.tokensBefore > 244_800 && saved.usage.totalTokens > 0 && saved.fromHook);
+  assert.equal(saved.details.astraRewrite.backgroundModel, `${bridge}/${haiku}`);
+  assert.equal(branch().filter(e => e.customType === childResult.customType).length, 1);
+  const projected = session.sessionManager.buildSessionProjection().messages;
+  assert.equal(projected.filter(m => m.role === "custom" && m.content === childResult.content).length, 1);
+  assert.match(JSON.stringify(projected), /keep this tail.*continue while waiting/);
+  assert.doesNotMatch(JSON.stringify(projected), /keep permission limits/);
+  assert.equal(faux.state.callCount, 4);
+  assert.equal(background[bridge].state.callCount, 1);
+  assert.equal(background[codex].state.callCount, 0);
+});
+
+test("a giant retained message cannot buy room for a late child: no speculative duplicate", async (t) => {
+  const host = await backgroundSession(t);
+  const { session, background, faux, reply, summaries } = host;
+  background[bridge].setResponses([reply("too little space")]);
+  faux.setResponses([reply("ready"), reply("waiting"), reply("received"), reply("sync")]);
+  await session.prompt("Start work");
+  await session.prompt("data".repeat(230_000));
+  await setImmediate();
+  await session.sendCustomMessage({ ...childResult, content: "late".repeat(21_000) }, { triggerTurn: true });
+  await session.waitForIdle();
+  assert.deepEqual(summaries().map(e => e.summary), ["sync"]);
+  assert.equal(background[bridge].state.callCount, 0);
+  assert.equal(background[codex].state.callCount, 0);
+});
+
+test("background includes only projected history and carries prior and nested file operations", async (t) => {
+  const host = await backgroundSession(t);
+  const { session, background, reply, summaries } = host;
+  const sm = session.sessionManager;
+  const first = sm.appendMessage(user("discarded-source-text"));
+  sm.appendCompaction("older checkpoint", first, 12, {
+    readFiles: ["old"], modifiedFiles: ["edited"], astraRewrite: { v: 1, elapsedMs: 1 },
+  }, true);
+  sm.appendContextEdit(first, { content: "corrected" });
+  sm.appendMessage(reply([call("read", "readme"), call("write", "old")]));
+  sm.appendMessage({ role: "toolResult", toolName: "codemode", toolCallId: "old", content: [], isError: false,
+    timestamp: Date.now(), nestedCalls: { calls: [call("edit", "nested")], complete: true } });
+  let text;
+  background[bridge].setResponses([context => { text = request(context); return reply("short"); }]);
+  await fill(host);
+  assert.ok(text?.includes("older checkpoint") && text.includes("corrected"));
+  assert.doesNotMatch(text, /discarded-source-text|PRESERVE all/);
+  await cross(host);
+  const last = summaries().at(-1);
+  assert.equal(last.summary, "short");
+  assert.deepEqual(last.details.readFiles, ["readme"]);
+  assert.deepEqual(last.details.modifiedFiles, ["edited", "nested", "old"]);
+});
+
+test("Astra retry omitting a failed tail message reuses the ready draft", async (t) => {
+  const host = await backgroundSession(t, { retry: true });
+  const { background, session, faux, reply, summaries } = host;
+  background[bridge].setResponses([reply("first draft"), reply("redundant")]);
+  await fill(host);
+  faux.setResponses([
+    reply("", { stopReason: "error", errorMessage: "503 Service Unavailable: overloaded" }),
+    reply("ok after retry"),
+  ]);
+  await session.prompt("continue");
+  await setImmediate();
+  assert.equal(session.getLastAssistantText(), "ok after retry");
+  assert.equal(background[bridge].state.callCount, 1);
+  await cross(host);
+  assert.deepEqual(summaries().map(e => e.summary), ["first draft"]);
+});
+
+test("a continuing tool turn applies one draft via the full compaction lifecycle before the next request", async (t) => {
+  const events = [];
+  const host = await backgroundSession(t, {
+    beforeCompact: e => { events.push(`before:${e.reason}`); },
+    setup(pi) {
+      pi.on("session_compact", e => { events.push(`after:${e.reason}`); });
+    },
+  });
+  const { background, reply, faux, session, summaries } = host;
+  background[bridge].setResponses([reply("draft")]);
+  await fill(host);
+  const requests = [];
+  faux.setResponses([
+    reply([call("offline", "a")], { stopReason: "toolUse" }),
+    (context) => { events.push("next"); requests.push(JSON.stringify(context.messages)); return reply("done"); },
+  ]);
+  await session.prompt("next".repeat(42_000));
+  assert.equal(faux.state.callCount, 4);
+  assert.deepEqual(events, ["before:threshold", "after:threshold", "next"]);
+  assert.deepEqual(summaries().map(e => e.summary), ["draft"]);
+  assert.ok(summaries()[0].usage.totalTokens > 0);
+  assert.match(requests[0], /draft.*keep this tail.*next/);
+  assert.equal(background[bridge].state.callCount, 1);
+});
+
+for (const mode of ["missing", "small", "error", "length", "blank", "timeout", "override", "exhausted"]) {
+  test(`background ${mode}: use only configured candidates, in order, once`, async (t) => {
+    const config = mode === "override" ? { models: ["absent/model", `${codex}/gpt-5.6-luna`, `${bridge}/${haiku}`] } : undefined;
+    const routes = { ...providers };
+    if (mode === "missing") delete routes[bridge];
+    if (mode === "small") routes[bridge] = [candidate(haiku, 8_000)];
+    const host = await backgroundSession(t, { providers: routes, config });
+    const { background, reply, summaries, faux } = host;
+    const calls = [];
+    const release = Promise.withResolvers();
+    let signal;
+    background[bridge]?.setResponses([async (_, opts, _state, model) => {
+      calls.push(model.id);
+      if (mode === "timeout") { signal = opts.signal; await release.promise; return reply("too late"); }
+      if (mode === "length") return reply("partial", { stopReason: "length" });
+      if (mode === "blank") return reply(" ");
+      return failed(reply);
+    }]);
+    background[codex].setResponses([(_, _opts, _state, model) => {
+      calls.push(model.id);
+      return mode === "exhausted" ? failed(reply) : reply("fallback");
+    }]);
+    try {
+      await fill(host);
+      if (mode === "timeout") {
+        t.mock.timers.tick(90_000);
+        await setImmediate();
+        assert.equal(signal?.aborted, true);
+      }
+      assert.deepEqual(calls, mode === "override" ? ["gpt-5.6-luna"] :
+        ["small", "missing"].includes(mode) ? [luna] : [haiku, luna]);
+      assert.equal(faux.state.callCount, 2);
+    } finally { release.resolve(); }
+    await setImmediate();
+    await cross(host);
+    assert.deepEqual(summaries().map(e => e.summary), [mode === "exhausted" ? "sync" : "fallback"]);
+    assert.equal(background[codex].state.callCount, 1);
+  });
+}
+
+for (const mode of ["threshold", "manual", "tree", "edit", "model", "shutdown", "superseded", "filtered"]) {
+  test(`background ${mode}: discard stale work, never start a fallback candidate on cancellation`, async (t) => {
+    const host = await backgroundSession(t, { beforeCompact(event) {
+      if (mode === "filtered") event.preparation.messagesToSummarize.shift();
+    } });
+    const { background, session, reply, branch, faux, summaries } = host;
+    const release = Promise.withResolvers();
+    let signal;
+    background[bridge].setResponses([async (_, opts) => {
+      signal = opts.signal;
+      if (!["tree", "edit", "superseded", "filtered"].includes(mode)) await release.promise;
+      return reply("stale");
+    }]);
+    try {
+      await fill(host);
+      assert.ok(signal, "background started");
+      const sm = session.sessionManager;
+      const first = branch().find(e => e.message?.role === "user");
+      if (mode === "tree") sm.branch(first.id);
+      if (mode === "edit") sm.appendContextEdit(first.id, { content: "corrected" });
+      if (mode === "superseded") sm.appendCompaction("newer", first.id, 10, undefined, false);
+      if (mode === "model") await session.setModel(background[bridge].getModel(haiku));
+      if (mode === "shutdown") await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+      if (["tree", "superseded"].includes(mode)) sm.appendMessage(user(retained));
+      if (!["shutdown", "model"].includes(mode)) {
+        faux.setResponses([reply("fresh")]);
+        if (mode === "manual") await session.compact("Focus");
+        else await threshold(session);
+        assert.equal(summaries().at(-1).summary, "fresh");
+      }
+      if (!["tree", "edit", "superseded", "filtered"].includes(mode)) assert.equal(signal.aborted, true);
+    } finally { release.resolve(); }
+    await setImmediate();
+    assert.equal(background[codex].state.callCount, 0);
+    assert.ok(!summaries().some(e => e.summary === "stale"));
+  });
+}
+
+for (const options of [{ config: { enabled: false } }, { config: { models: [] } }, { config: { models: ["bad"] } }, { enabled: false }]) {
+  test(`background disabled ${JSON.stringify(options)}: no provider call`, async (t) => {
+    const host = await backgroundSession(t, options);
+    await fill(host);
+    assert.deepEqual(Object.values(host.background).map(p => p.state.callCount), [0, 0]);
+  });
+}
+
+test("same-process reload rereads the user file", async (t) => {
+  const host = await backgroundSession(t, { config: { enabled: false } });
+  const { background, session, reply, configure, faux } = host;
+  await fill(host);
+  assert.equal(background[bridge].state.callCount, 0);
+  configure({ models: [`${codex}/${luna}`] });
+  await session.reload();
+  background[codex].setResponses([reply("new configuration")]);
+  faux.setResponses([reply("waiting again")]);
+  await session.prompt("next");
+  await setImmediate();
+  assert.equal(background[codex].state.callCount, 1);
+  assert.equal(background[bridge].state.callCount, 0);
+});
+
+test("Astra idle policy follows same-process reloads and cached factory reuse", async (t) => {
+  const { clearExtensionCache, loadExtensionsCached } = await import(
+    pathToFileURL(join(dirname(sdk), "dist/core/extensions/loader.js"))
+  );
+  const home = mkdtempSync(join(tmpdir(), "pi-idle-reload-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  t.after(() => clearExtensionCache());
+  mkdirSync(join(home, "pi/extensions"), { recursive: true });
+  const entry = join(home, "pi/extensions/idle-compaction.ts");
+  copyFileSync(new URL("pi/extensions/idle-compaction.ts", root), entry);
+  const policy = JSON.parse(readFileSync(new URL("pi/compaction.json", root), "utf8"));
+  const model = { provider: "openai-codex", id: "gpt-6.3-astra" };
+  const setThreshold = (tokens) => {
+    policy.models[`${model.provider}/${model.id}`].idleTokens = tokens;
+    writeFileSync(join(home, "pi/compaction.json"), JSON.stringify(policy));
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  async function idleCalls() {
+    const { errors, extensions } = await loadExtensionsCached([entry], home);
+    assert.deepEqual(errors, []);
+    const compact = t.mock.fn();
+    const ctx = {
+      model, compact, isIdle: () => true, hasPendingMessages: () => false,
+      getContextUsage: () => ({ tokens: 210_000 }),
+    };
+    for (const handler of extensions[0].handlers.get("agent_settled")) {
+      await handler({ type: "agent_settled", aborted: false }, ctx);
+    }
+    t.mock.timers.tick(100);
+    return compact.mock.callCount();
+  }
+
+  setThreshold(200_000);
+  assert.equal(await idleCalls(), 1);
+  setThreshold(null);
+  const reloaded = [];
+  for (let i = 0; i < 2; i++) {
+    clearExtensionCache();
+    reloaded.push(await idleCalls());
+  }
+  assert.deepEqual(reloaded, [0, 0]);
+  setThreshold(200_000);
+  assert.equal(await idleCalls(), 1, "a cached factory must read the new policy too");
 });

@@ -7,7 +7,7 @@ Use the active model's policy and give the main a turn-boundary reminder only wh
 Do not call `newSession` from `session_before_compact`: pi may already be processing a child result and `newSession` tears down that session before it runs the successor's setup.
 A signal to prepare a handoff is not permission to cancel a compaction or interrupt a tool call.
 
-One component should own the threshold summary, after Jev filters eligible input pairs.
+One component should own the threshold summary.
 Pi 1.10.0 ignores a handler's changes to `event.customInstructions` when it calls `_runDefaultCompaction` for a threshold request.
 A custom summary path must preserve model selection, auth, retry, abort, usage and split-turn semantics; a second call to `ctx.compact()` from that path would start an independent operation.
 Validate the boundary and current branch before committing a summary.

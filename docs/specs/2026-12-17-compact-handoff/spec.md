@@ -38,7 +38,6 @@ When rotation is unavailable before any transfer begins, the main continues in p
 For Astra threshold compaction, target a concise rewrite rather than a growing history: preserve current user instructions and authority, unresolved decisions, current work, pending results, evidence locations and next actions.
 Keep complete file records outside the model-facing text and include only necessary paths in it.
 Do not truncate a generated answer mid-sentence, move the retained turn boundary, or replace the user's manual instructions.
-Leave Jev's tool filtering independent of the policy.
 Record reason, phase, elapsed time and sizes without message bodies.
 Do not launch another automatic summary for the same state while one runs or blindly retry identical failed input.
 

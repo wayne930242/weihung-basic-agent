@@ -52,7 +52,7 @@ node --experimental-transform-types --test tests/runtime.mjs
 
 ### Limits
 
-No hosted Astra request, live Herdr child, installation, package release or service restart was part of this check. Measure actual latency, summary quality and the first subsequent request separately after rollout. The timer starts after Jev filtering. A failed automatic rewrite appears as a cancellation in pi. The registry interface does not expose all of pi's internal provider hooks.
+No hosted Astra request, live Herdr child, installation, package release or service restart was part of this check. Measure actual latency, summary quality and the first subsequent request separately after rollout. In the December 17 tests, the timer started after the input filter ran. A failed automatic rewrite appears as a cancellation in pi. The registry interface does not expose all of pi's internal provider hooks.
 
 Maestro 0.5.8 lacks the transfer channel and pi-todo-monitor 0.1.0 lacks the cross-session monitor identifiers. Version labels on local builds do not establish support. Publish compatible builds and verify their contents before enabling this combination. Let legacy monitor commands finish under their original owner.
 

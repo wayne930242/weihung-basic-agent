@@ -75,7 +75,6 @@ The fork check still looks for a Git commit in that manifest, so `forks` and `ch
 | `@sherif-fanous/pi-catppuccin` | The `catppuccin-mocha` theme, using only official Catppuccin Mocha palette colors to match Herdr, Ghostty, and SketchyBar. A package filter loads only `themes/catppuccin-mocha.json`. Install removes the earlier `@victor-software-house/pi-curated-themes`, whose `catppuccin-mocha` used off-palette accents. |
 | `pi-lens` | Retired: it ran diagnostics and language servers after every edit and cost too much CPU and memory. Install removes `npm:pi-lens` and the earlier `wayne930242/pi-lens` fork pin from settings, and gives `~/.pi-lens/config.json` back as it was before an earlier install managed it. |
 | `pi-quotas` | Quota status in the footer and `/quotas` for every signed-in provider, plus per-provider commands such as `/anthropic:quotas` and `/codex:quotas`. Installed from the upstream npm release `@latentminds/pi-quotas`; it has no `claude-bridge` support. |
-| `wayne930242/pi-jev-compaction` | The installer replaces `npm:@lienat/pi-jev-compaction` with the Git fork on `fix/jev-outbound-text` and keeps `npm:pi-jev-compaction` pinned but disabled (`"extensions": []`). The fork omits shell commands and output marked `excludeFromContext` from requests to Jev. If Jev fails or times out, pi summarizes the original input. |
 | `pi-jev-picks` | Auto-thinking: before each user prompt in a main session, TypeSafe Jev rates how open-ended the request is and sets the thinking level (low to xhigh); `ultrathink` asks for max. Claude sessions are rated once, at their first prompt, so the prompt cache holds. A subagent rates its `solutionSpace` once. Choosing a level by hand turns it off; `/auto-thinking on\|off` toggles it. Needs `TYPESAFE_API_KEY`. |
 | `cc-safety-net` | Blocks destructive commands (`git reset --hard`, `git push --force`, `rm -rf` on dangerous targets) and reads of secrets such as SSH keys, `.env`, and `~/.aws`, in every project. `npx cc-safety-net explain "<command>"` shows why a command is blocked; `npx cc-safety-net gui` edits the policy. |
 | `pi-codex-image-gen` | The `codex_generate_image` tool: generates and edits images with the existing `openai-codex` login, so no `OPENAI_API_KEY` is needed. |
@@ -135,6 +134,35 @@ Other models keep the 300,000-token idle threshold and their existing pi setting
 After changing the policy, rerun the installer and reload pi.
 
 [codex-compaction]: https://github.com/openai/codex/blob/main/codex-rs/protocol/src/openai_models.rs
+
+#### Astra
+
+```text
+User file     ~/.pi/agent/astra-compaction.json (optional; run /reload after editing)
+Default       Latest available claude-bridge Haiku, then latest openai-codex Luna
+Override      models replaces both defaults. Use exact provider/model IDs in order.
+Disable       {"enabled": false} or {"models": []}. Invalid files disable background calls.
+Start         At 200,000 tokens, prepare a short summary while Astra keeps working.
+Fallback      Skip unavailable or oversized requests. Try the next model on error,
+              incomplete output or a 90-second timeout. The session stays on Astra.
+Apply         At pi's native threshold, keep the original tail and all later messages.
+              If no valid draft is ready, Astra writes the short summary then.
+              Manual compaction and overflow recovery use pi's own summaries.
+```
+
+```json
+{
+  "enabled": true,
+  "models": ["claude-bridge/claude-haiku-5-5", "openai-codex/gpt-6-luna"]
+}
+```
+
+```text
+Retired compaction packages (removed on install; uninstall restores prior user entries):
+  git:github.com/wayne930242/pi-jev-compaction
+  npm:pi-jev-compaction
+  npm:@lienat/pi-jev-compaction
+```
 
 ### Ported resources
 

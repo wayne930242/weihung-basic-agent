@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionContext, SessionBeforeCompactEvent } from "@earendil-works/pi-coding-agent";
+import { background } from "../compaction/background.ts";
 import { carryIndex, history, measurement, requestKey, rewrite, type Model } from "../compaction/rewrite.ts";
 
 const telemetry = "astra-compaction";
@@ -55,12 +56,22 @@ export default function astraCompaction(pi: ExtensionAPI): void {
   let active: { cancel: AbortController; done: Promise<void> } | undefined;
   let lastAttempt: string | undefined;
   let native = 0;
+  const drafts = background(pi);
+
+  pi.on("turn_end", (event, ctx) => {
+    if (active || native || !isAstra(ctx.model)) return drafts.discard();
+    drafts.turn(event, ctx, ctx.model);
+  });
+  pi.on("model_select", drafts.discard);
+  pi.on("session_tree", drafts.discard);
+  pi.on("agent_settled", event => { if (event.aborted) drafts.discard(); });
 
   pi.on("session_before_compact", async (event, ctx) => {
     const { reason, signal, preparation } = event;
     const model = ctx.model;
     carryIndex(event);
     if (reason !== "threshold" || !isAstra(model)) {
+      drafts.discard();
       if (isAstra(model)) {
         native++;
         // Recovery owns its own cut and retry. Yield to it, never cancel it.
@@ -69,7 +80,10 @@ export default function astraCompaction(pi: ExtensionAPI): void {
       }
       return;
     }
-    if (active || native || signal.aborted) return { cancel: true };
+    if (active || native || signal.aborted) {
+      drafts.discard();
+      return { cancel: true };
+    }
     const started = performance.now();
     const cancel = new AbortController();
     let finish!: () => void;
@@ -78,7 +92,12 @@ export default function astraCompaction(pi: ExtensionAPI): void {
     const combined = AbortSignal.any([signal, cancel.signal]);
     const metrics = () => ({ v: 1, reason, elapsedMs: Math.floor(performance.now() - started), tokensBefore: preparation.tokensBefore });
     try {
-      if (!current(event, ctx)) return { cancel: true };
+      if (!current(event, ctx)) {
+        drafts.discard();
+        return { cancel: true };
+      }
+      const ready = drafts.take(ctx, model, event);
+      if (ready) return { compaction: ready };
       const input = history(event);
       const key = requestKey(input, model);
       if (key === lastAttempt) return { cancel: true };
@@ -101,13 +120,17 @@ export default function astraCompaction(pi: ExtensionAPI): void {
     }
   });
   pi.on("session_compact", (event) => {
+    drafts.discard();
     if (event.reason !== "threshold" && native) native--;
     lastAttempt = undefined;
   });
   pi.on("session_compact_failed", (event) => {
     if (event.reason !== "threshold" && native) native--;
   });
-  pi.on("session_shutdown", () => active?.cancel.abort());
+  pi.on("session_shutdown", () => {
+    drafts.discard();
+    active?.cancel.abort();
+  });
 
   // Persist one position, not the text. Re-project it until the next boundary
   // so the main can still see it at a safe pause several tools later.
