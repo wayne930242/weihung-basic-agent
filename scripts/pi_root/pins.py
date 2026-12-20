@@ -62,7 +62,7 @@ PACKAGES = [
     # auto-thinking: Jev picks the thinking level per prompt (Claude sessions once, at the first prompt); `/auto-thinking on|off`.
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
-    "npm:pi-prose-watch@0.1.2",
+    "npm:pi-prose-watch@0.2.0",
     "npm:cc-safety-net@2.10.0",
     "npm:pi-codex-image-gen@0.3.4",
     "npm:pi-robot-hand@0.9.0",
