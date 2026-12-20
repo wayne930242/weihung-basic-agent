@@ -293,7 +293,7 @@ class PackageTests(unittest.TestCase):
             entries = json.loads((home / ".pi/agent/settings.json").read_text())["packages"]
             self.assertFalse([p for p in entries if "pi-jev-compaction" in packages.package_source(p)])
             self.assertIn("npm:pi-jev-picks@0.2.0", entries)
-            self.assertIn("npm:pi-prose-watch@0.2.0", entries)
+            self.assertIn("npm:pi-prose-watch@0.3.0", entries)
 
     def test_upgrade_and_reinstall_retire_jev_and_uninstall_restores_only_user_entries(self) -> None:
         custom = {"source": "npm:mine@1.0.0", "extensions": ["tools.ts"]}
