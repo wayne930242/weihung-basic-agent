@@ -19,12 +19,13 @@ MODELS_ARGS=()
 TARGET_HOME="${HOME}"
 FORCE=0
 SKIP_EXTERNAL=0
+WITH_ORCA=0
 BACKUP_ROOT=""
 
 usage() {
   cat <<'EOF'
 Usage: bash scripts/install.sh [--home PATH] [--force] [--skip-external] [--overlay PATH | --no-overlay] [--profile default|unattended]
-                               [--claude-rules | --no-claude-rules]
+                               [--with-orca] [--claude-rules | --no-claude-rules]
                                [--models-file PATH | --no-models-file]
 
 Installs this repository's pi setup:
@@ -44,6 +45,11 @@ Installs this repository's pi setup:
 
 Pass --skip-external to install configuration only, without npm, pi, Herdr,
 or network installers.
+
+--with-orca also installs SB Net in a running local Orca after pi setup.
+It applies only to this run, in your own home on the default profile with
+external installs enabled. If Orca needs approval, review its grants and
+retry just that step with the printed scripts/install-orca.py command.
 
 --overlay PATH layers a second checkout over this one: its skills/ are linked
 beside ours, its pi/AGENTS.append.md is appended to the generated AGENTS.md, and
@@ -218,6 +224,10 @@ while [[ $# -gt 0 ]]; do
       SKIP_EXTERNAL=1
       shift
       ;;
+    --with-orca)
+      WITH_ORCA=1
+      shift
+      ;;
     --overlay)
       [[ $# -ge 2 ]] || fail "--overlay requires a path"
       OVERLAY_ROOT="$2"
@@ -351,5 +361,13 @@ if [[ "$FORCE" -eq 1 ]]; then pi_args+=(--force); fi
 if [[ -n "$PROFILE" ]]; then pi_args+=(--profile "$PROFILE"); fi
 if [[ -n "$CLAUDE_RULES_ARG" ]]; then pi_args+=("$CLAUDE_RULES_ARG"); fi
 "$PYTHON" "$REPO_ROOT/scripts/pi-target.py" "${pi_args[@]}" ${MODELS_ARGS[@]+"${MODELS_ARGS[@]}"}
+
+if [[ "$WITH_ORCA" -eq 1 ]]; then
+  if [[ "$SKIP_EXTERNAL" -eq 1 || ! "$TARGET_HOME" -ef "$HOME" ]]; then
+    log "Skipping SB Net: Orca requires external installs in your own home."
+  else
+    "$PYTHON" "$SCRIPT_DIR/install-orca.py"
+  fi
+fi
 
 log "Install complete."

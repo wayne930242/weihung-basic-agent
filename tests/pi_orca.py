@@ -46,6 +46,8 @@ origin = {"kind": "local-path", "path": source, "publisher": "local"}
 mode = os.getenv("MODE")
 if args == ["plugin", "inspect", source, "--json"]:
     result = {"valid": True, "path": source, "plugin": plugin, "contentHash": content}
+    if mode == "wrong-inspection":
+        plugin["pluginKey"] = "other.sb-net"
 else:
     assert args[-3:] == ["--environment", "local", "--json"]
     if args[:-3] == ["plugin", "list"]:
@@ -58,11 +60,15 @@ else:
         if args[3:-3] != ["--approve", fingerprint] and mode != "kept":
             data = {**plugin, "source": origin, "approvalFingerprint": fingerprint,
                     "action": "install", "contentIdentity": content, "command": "do not execute this"}
+            if mode == "wrong-approval":
+                data["contentIdentity"] = "c" * 64
             error = {"code": "approval_stale" if "--approve" in args else "approval_required",
                      "message": "Trusted worker: read agents and focus terminals.", "data": data}
             print(json.dumps({"ok": False, "error": error}))
             sys.exit(3)
         result = {**plugin, "contentHash": content, "source": origin, "approval": mode or "approve-flag"}
+        if mode == "wrong-result":
+            result["version"] = "0.0.1"
 print(json.dumps({"ok": True, "result": result}))
 '''
 
@@ -115,6 +121,112 @@ pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=os.environ["ACCOUNT_HOME"])
         mcp.touch(mode=0o755)
         return subprocess.run(["bash", ROOT / "scripts/install.sh", "--home", home, *args],
                               env=self.env, capture_output=True, text=True)
+
+    def retry(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, HELPER, *args], env=self.env, capture_output=True, text=True)
+
+    def installed(self, **changes: object) -> dict:
+        return {"pluginKey": KEY, "version": "0.1.0", "status": "idle", "isDev": False,
+                "source": {"kind": "local-path", "reference": str(self.source), "contentHash": HASH}, **changes}
+
+    def test_explicit_approval_only_for_this_request(self) -> None:
+        before = self.marker.read_bytes()
+        result = self.retry("--approve", FINGERPRINT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-1], [*self.install, "--approve", FINGERPRINT, *self.local])
+        self.assertEqual(self.marker.read_bytes(), before)
+        self.log.write_text("")
+        result = self.retry("--approve", "ap1-" + "c" * 32)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn(f"--approve {FINGERPRINT}", result.stderr)
+        self.assertNotIn(FINGERPRINT, str(self.calls()))
+        self.log.write_text("")
+        self.assertNotEqual(self.retry("--approve", "yes").returncode, 0)
+        self.assertEqual(self.calls(), [])
+
+    def test_only_the_exact_active_copy_is_current(self) -> None:
+        self.env["PLUGINS"] = json.dumps([self.installed(pluginKey="other.sb-net"), self.installed()])
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), [self.inspect, self.listing])
+        self.env["MODE"] = "kept"
+        for row in [self.installed(version="0.0.1"), self.installed(), self.installed(pluginKey="local.sb-net-extra")]:
+            with self.subTest(row=row):
+                row["source"]["contentHash"] = "c" * 64
+                self.env["PLUGINS"] = json.dumps([row])
+                self.log.write_text("")
+                result = self.retry()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.calls(), [self.inspect, self.listing, [*self.install, *self.local]])
+
+    def test_never_replace_another_source_or_enable_a_disabled_copy(self) -> None:
+        for row in [self.installed(isDev=True), self.installed(status="disabled"), self.installed(source={}),
+                    self.installed(source={"kind": "local-path", "reference": str(self.source) + "-other"}),
+                    self.installed(source={"kind": "git", "reference": str(self.source)})]:
+            with self.subTest(row=row):
+                self.log.write_text("")
+                self.env["PLUGINS"] = json.dumps([row])
+                self.assertNotEqual(self.retry("--approve", FINGERPRINT).returncode, 0)
+                self.assertEqual(self.calls(), [self.inspect, self.listing])
+
+    def test_refuse_wrong_npm_package_or_plugin_and_symlink_redirects(self) -> None:
+        for file, patch in [(self.package_json, {"name": "not-pi-straw-boss"}),
+                            (self.package_json, {"version": "0.0.1"}), (self.manifest, {"id": "sb-net-other"}),
+                            (self.manifest, {"publisher": "other"}), (self.manifest, {"version": ""})]:
+            with self.subTest(patch=patch):
+                original = file.read_text()
+                file.write_text(json.dumps({**json.loads(original), **patch}))
+                self.assertNotEqual(self.retry().returncode, 0)
+                self.assertEqual(self.calls(), [])
+                file.write_text(original)
+        for path in (self.package, self.source, self.manifest):
+            moved = path.rename(self.home / "elsewhere")
+            path.symlink_to(moved)
+            self.assertNotEqual(self.retry().returncode, 0)
+            self.assertEqual(self.calls(), [])
+            path.unlink()
+            moved.rename(path)
+        self.manifest.unlink()
+        self.assertNotEqual(self.retry().returncode, 0)
+        self.assertEqual(self.calls(), [])
+
+    def test_local_failures_are_actionable_and_do_not_start_orca(self) -> None:
+        for mode in ("runtime_unavailable", "plugin_system_disabled"):
+            self.env["MODE"] = mode
+            self.log.write_text("")
+            result = self.retry()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(mode, result.stderr)
+            self.assertEqual(self.calls(), [self.inspect, self.listing])
+        self.cli.unlink()
+        result = self.retry()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Orca CLI", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_retry_stays_out_of_an_alternate_account_or_unattended_profile(self) -> None:
+        self.env["ACCOUNT_HOME"] = str(self.home.parent)
+        self.retry()
+        self.env["ACCOUNT_HOME"] = str(self.home)
+        self.marker.write_text('{"profile":"unattended"}')
+        self.retry()
+        self.assertEqual(self.calls(), [])
+
+    def test_no_approval_guidance_if_the_source_changes_during_the_install(self) -> None:
+        self.env["MODE"] = "wrong-approval"
+        result = self.retry()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("--approve", result.stderr)
+        self.assertEqual(self.calls(), [self.inspect, self.listing, [*self.install, *self.local]])
+
+    def test_offline_validation_precedes_any_runtime_access(self) -> None:
+        self.env["MODE"] = "wrong-inspection"
+        self.assertNotEqual(self.retry().returncode, 0)
+        self.assertEqual(self.calls(), [self.inspect])
+
+    def test_wrong_install_result_is_not_success(self) -> None:
+        self.env["MODE"] = "wrong-result"
+        self.assertNotEqual(self.retry("--approve", FINGERPRINT).returncode, 0)
 
     def test_opt_in_only_after_package_install(self) -> None:
         result = self.shell("--with-orca")

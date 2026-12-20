@@ -16,6 +16,8 @@ Then start `pi` inside Herdr and run `/login` for the providers you use.
 
 - `--skip-external` writes configuration only: no npm, pi package, Herdr, or network installs.
 - `--home PATH` installs into another home directory, for a throwaway smoke test.
+- `--with-orca` adds [SB Net](docs/reference.md#sb-net-for-orca) to a running local Orca alongside Herdr.
+  If Orca requests approval, review the permissions before running the printed command to finish the Orca step.
 - `--models-file PATH` sets this host's [model routing](docs/reference.md#models) and remembers the file for later installs; `--no-models-file` returns to the profile's shared routing.
 - `--force` backs up conflicting targets to `~/.local/state/weihung-agent-root/backups/<timestamp>/` before replacing them; without it a conflict stops the install.
 - `bash scripts/uninstall.sh` removes what the install added and restores what it backed up.

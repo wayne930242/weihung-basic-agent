@@ -25,6 +25,20 @@ Installer options:
 
 The installer is idempotent; re-run it after pulling changes. `bash scripts/uninstall.sh` (same `--home` and `--skip-external` options) removes this repository's links, packages, generated instructions, and settings, and restores what the install backed up. The pi binary and its logins stay.
 
+### SB Net for Orca
+
+With local Orca running and its CLI on `PATH`, run `bash scripts/install.sh --with-orca` to add the SB Net panel alongside Herdr.
+Basic does not remember the flag and skips Orca with `--skip-external`, in another home directory or on the unattended profile.
+If Basic is already up to date, run `python3.14 scripts/install-orca.py` to install just the panel from `~/.pi/agent/npm/node_modules/pi-straw-boss/orca-plugin`.
+The helper checks the npm package against Basic’s pin and compares the plugin’s own version, source and file hash with Orca’s copy.
+
+SB Net runs a Node.js worker with your account’s access to the machine.
+It reads workspaces and agent status and uses workspace write access to focus terminals.
+If Orca asks for approval, review the source and permissions it prints.
+To approve, run the command Basic prints with `--approve` and the exact fingerprint.
+Until then, the running copy stays in place.
+Orca manages the plugin and its approvals; uninstalling Basic leaves them in Orca.
+
 ## What the install sets up
 
 `scripts/install.sh` links the repository into the home directory and runs `scripts/pi-target.py install`, which:
