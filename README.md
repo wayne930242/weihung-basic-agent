@@ -15,7 +15,10 @@ cd ~/projects/weihung-basic-agent
 bash scripts/install.sh
 ```
 
-Start `pi` in your terminal and run `/login` for the providers you use.
+For the default setup, start `pi` in a Herdr pane.
+With `--no-herdr --with-orca`, start `pi` in an Orca terminal.
+A plain terminal runs pi on its own, but Straw Boss cannot launch subagents there.
+Run `/login` for the providers you use.
 
 - `--skip-external` writes configuration only: no npm, pi package, Herdr, or network installs.
 - `--home PATH` installs into another home directory, for a throwaway smoke test.

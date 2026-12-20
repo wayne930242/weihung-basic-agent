@@ -56,6 +56,10 @@ Combine it with --no-herdr to use Orca without Herdr.
 external installs enabled. If Orca needs approval, review its grants and
 retry just that step with the printed scripts/install-orca.py command.
 
+Start pi in a Herdr pane by default or in an Orca terminal with
+--no-herdr --with-orca. In a plain terminal, pi runs without Straw Boss
+subagent dispatch.
+
 --overlay PATH layers a second checkout over this one: its skills/ are linked
 beside ours, its pi/AGENTS.append.md is appended to the generated AGENTS.md, and
 its overlay.json may declare optional plugins. The WEIHUNG_OVERLAY variable

@@ -14,7 +14,10 @@ cd ~/projects/weihung-basic-agent
 bash scripts/install.sh
 ```
 
-Start `pi` in your terminal and run `/login` for OpenAI Codex.
+Start `pi` in a Herdr pane for the default setup or in an Orca terminal for `--no-herdr --with-orca`.
+Straw Boss needs one of these environments to launch subagents.
+With `--no-herdr` alone, pi also runs in a plain terminal without subagent dispatch.
+Run `/login` for OpenAI Codex.
 Claude models need no pi login; the bridge uses Claude Code's.
 For browser work in your own Chrome, install the [Playwriter extension](https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe); clicking its icon on a tab hands that tab to agents, and clicking again takes it back.
 
@@ -35,7 +38,8 @@ Installer options:
 The installer is idempotent; re-run it after pulling changes.
 `bash scripts/uninstall.sh` (same `--home` and `--skip-external` options) removes this repository's links, packages, generated instructions, and settings, and restores what the install backed up.
 If Basic has always skipped Herdr, uninstall never calls it.
-If Basic previously installed the pi integration or Herdr plugins, uninstall still needs `herdr` to remove them, even after `--no-herdr`.
+If Basic previously installed the pi integration or Herdr plugins, keep `herdr` on `PATH` until uninstall finishes, even after `--no-herdr`.
+Otherwise uninstall can stop after removing some pi packages.
 Plugins that predated Basic stay, as do the pi binary and its logins.
 
 ### SB Net for Orca
@@ -119,7 +123,7 @@ The fork check still looks for a Git commit in that manifest, so `forks` and `ch
 | `@narumitw/pi-accounts` | Keeps named OAuth accounts per provider (for example several ChatGPT Codex logins) and switches the active one on request; it never rotates accounts by itself. |
 | `pi-code` | Claude Code's `.claude/rules` in every project: rules without `paths:` are inlined into the system prompt, and a rule with `paths:` globs is appended to the result of the first read, edit, or write that touches a matching file. A package filter loads only `extensions/claude-rules.ts`, because the package's other extensions duplicate the todo, MCP, subagent, and web packages above. Unscoped rules are delivered as context files, which `claude-bridge` forwards. `scripts/install.sh --no-claude-rules` leaves it out and removes an entry an earlier install added (pi only; Claude Code is untouched). The choice is saved in the marker (`claude_rules`), so a bare run keeps it; `--claude-rules` installs it again. |
 | anchorloop | The workflow skills: the `anchorloop` core loop and the entry skills (`answering`, `investigating`, `inspecting`, `coding`, `writing`, `solid-loop`) that the instructions route work through. Installed as `npm:pi-anchorloop@3.17.0`, pinned like the other npm packages, so `pi-pins.py auto` bumps it; an earlier git install is removed on install. To test an unpushed change, set `PI_ANCHORLOOP_ROOT` to the checkout and rerun the installer; unset it to return. |
-| `pi-straw-boss` | Straw Boss coordination in Herdr: a main session that needs to share resources or collaborate joins the net and becomes its tab's main agent; each workspace gets an on-demand `tower` tab that coordinates agents; `boss_status`, `call_tower`, and `boss_broadcast` (scope `all` also reaches sessions that did not join). Replaces the earlier `boss-say` skill from the straw-boss repository. Since 0.79.0 it also ships the role pack (its `roles/`: `scout`, `worker`, `reviewer`, `adversarial-reviewer`, `visual-tester`, `planner`, with their `tools:` lines); `/boss roles-check` checks it. Since 0.110.0 it hosts subagents, replacing pi-herdr-agents, which install retires (its npm release, the fork pin, and the fork checkout under `~/.pi/agent/git`): `subagent`, `subagent_cancel`, `subagent_resume`, and `subagents_list` on the Maestro engine (`@weihung1017/maestro` on npm, which carries the `complex-coding` task category, the `solutionSpace` routing guideline, the macOS process-identity and cancel-settle fixes, `panes.minSplitCols`, and the `pi-herdr-agents:exit-hold` event that `quota-resume.ts` and `monitor-hold.ts` use). Each child runs in a Herdr split pane of the caller's tab, with routing from `~/.pi/agent/herdr-agents/config.json`. It has no persistent specialists, `subagent_interrupt`, or managed worktrees: a parallel writer gets a worktree the caller creates under `~/.herdr/worktrees/<repo>/<branch>` and passes as `cwd`. It stands down when pi-herdr-agents is loaded; `/boss doctor` names the host state. |
+| `pi-straw-boss` | Straw Boss coordination in Herdr: a main session that needs to share resources or collaborate joins the net and becomes its tab's main agent; each workspace gets an on-demand `tower` tab that coordinates agents; `boss_status`, `call_tower`, and `boss_broadcast` (scope `all` also reaches sessions that did not join). Replaces the earlier `boss-say` skill from the straw-boss repository. Since 0.79.0 it also ships the role pack (its `roles/`: `scout`, `worker`, `reviewer`, `adversarial-reviewer`, `visual-tester`, `planner`, with their `tools:` lines); `/boss roles-check` checks it. Since 0.110.0 it hosts subagents, replacing pi-herdr-agents, which install retires (its npm release, the fork pin, and the fork checkout under `~/.pi/agent/git`): `subagent`, `subagent_cancel`, `subagent_resume`, and `subagents_list` on the Maestro engine (`@weihung1017/maestro` on npm, which carries the `complex-coding` task category, the `solutionSpace` routing guideline, the macOS process-identity and cancel-settle fixes, `panes.minSplitCols`, and the `pi-herdr-agents:exit-hold` event that `quota-resume.ts` and `monitor-hold.ts` use). Straw Boss launches children in Herdr or Orca, with routing from `~/.pi/agent/herdr-agents/config.json`. It has no persistent specialists, `subagent_interrupt`, or managed worktrees: a parallel writer gets a worktree the caller creates under `~/.herdr/worktrees/<repo>/<branch>` and passes as `cwd`. It stands down when pi-herdr-agents is loaded; `/boss doctor` names the host state. |
 
 The installer pins `npm:pi-todo-ledger@0.22.0` and `npm:pi-todo-monitor@0.2.0`.
 For a [same-pane handoff](specs/2026-12-17-compact-handoff/verification.md), Straw Boss must confirm the successor’s `todo-ledger:transfer` claim and receipt before it claims the monitors.
@@ -206,6 +210,8 @@ Retired compaction packages (removed on install; uninstall restores prior user e
 | `~/.pi/agent/herdr-agents/config.json` | [`models`](#models), `panes.mode` (`split`), `panes.direction` (`right`) |
 | `~/.pi/agent/mcp-adapter.json` | `settings.hostConfigDiscovery`, `settings.namespaceProxyTools`, `mcpServers.codebase-memory-mcp` |
 
+Basic sets `terminal.images` to `kitty` even with `--no-herdr`.
+Inline images need a terminal that supports the Kitty graphics protocol.
 Other keys in these files stay as the user wrote them.
 
 ## Instructions and rules
