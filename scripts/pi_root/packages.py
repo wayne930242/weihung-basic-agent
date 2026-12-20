@@ -343,7 +343,9 @@ def apply(ctx: Context) -> None:
     headless = unattended.is_unattended(ctx.profile)
     pinned = owned_packages(state)
     if not ctx.skip_external:
-        external.require("herdr", "install herdr first; the pi integration, the Straw Boss plugins and the agents all need it")
+        herdr_enabled = state.get("herdr_enabled", True)
+        if herdr_enabled:
+            external.require("herdr", "install Herdr first or pass --no-herdr to skip its integration and plugins")
         external.run(["npm", "install", "-g", "@earendil-works/pi-coding-agent@latest"], home)
         if not headless:
             for spec, preinstalled in GLOBAL_CLIS:
@@ -354,11 +356,12 @@ def apply(ctx: Context) -> None:
                 name = npm_name(spec)
                 allow = [f"--allow-scripts={name}"] if name in SCRIPTED_CLIS else []
                 external.run(["npm", "install", "-g", spec, *allow], home)
-        external.run(["herdr", "integration", "install", "pi"], home)
-        state["integration_installed"] = True
-        ctx.save()
-        retire_herdr_web_ui(ctx)
-        install_herdr_plugins(ctx)
+        if herdr_enabled:
+            external.run(["herdr", "integration", "install", "pi"], home)
+            state["integration_installed"] = True
+            ctx.save()
+            retire_herdr_web_ui(ctx)
+            install_herdr_plugins(ctx)
         install_pins(ctx, pinned)
         for package in state["retired_packages"]:
             settings = read_json(settings_path)
@@ -448,6 +451,7 @@ def restore(ctx: Context) -> None:
                     external.run_optional_plugin("remove", home, package_source(package))
                 else:
                     external.run(["pi", "remove", package_source(package)], home)
+        # Uninstall follows ownership, even if a later install opted out of Herdr.
         if state.get("integration_installed", True):
             external.run(["herdr", "integration", "uninstall", "pi"], home)
         retire_herdr_web_ui(ctx)

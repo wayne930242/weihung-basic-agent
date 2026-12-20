@@ -2,13 +2,15 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from support.pi import ROOT
+from support.pi import FAKE_NPM, ROOT
+from support.statechart import make_pin
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from pi_root.paths import MARKER
@@ -240,6 +242,28 @@ pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=os.environ["ACCOUNT_HOME"])
         self.log.write_text("")
         self.assertEqual(self.shell().returncode, 0)
         self.assertEqual(self.calls(), [["pi", "install"]])
+
+    def test_orca_without_herdr_runs_the_external_package_step(self) -> None:
+        # Bypass the --skip-external wrapper and use local fixtures for both Git sources.
+        tools = self.cli.parent
+        self.assertIsNone(shutil.which("herdr", path=self.env["PATH"]))
+        self.marker.unlink()
+        self.env.update(make_pin(self.home))
+        self.env.update(WEIHUNG_PYTHON=sys.executable, FAKE_NPM=str(FAKE_NPM), MODE="kept",
+                        PI_SKILLS_GIT=json.loads(Path(self.env["PI_STATECHART_PIN"]).read_text())["git"])
+        (tools / "npm").write_text('#!/bin/sh\nexec "$TEST_PYTHON" "$FAKE_NPM" "$@"\n')
+        (tools / "npm").chmod(0o755)
+        (tools / "pi").write_text('#!/bin/sh\necho "$@" >> "$HOME/pi-calls"\n')
+        (tools / "pi").chmod(0o755)
+        result = self.shell("--no-herdr", "--with-orca")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"install {PIN}", (self.home / "pi-calls").read_text().splitlines())
+        self.assertEqual(self.calls(), [self.inspect, self.listing, [*self.install, *self.local]])
+        self.log.write_text("")
+        result = self.shell()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        subprocess.run(["bash", ROOT / "scripts/uninstall.sh"], env=self.env, capture_output=True, check=True)
+        self.assertEqual(self.calls(), [])
 
     def test_never_contact_orca_outside_desktop_install(self) -> None:
         for flags, target in [(("--skip-external",), None), ((), self.home.parent / "other"),

@@ -28,6 +28,8 @@ Uninstall flow:
 Without it, uninstall uses the overlay the install recorded; the overlay's skill
 links and optional plugins are removed with ours.
 
+Uninstall still uses Herdr to remove integrations and plugins Basic added
+before --no-herdr. Orca keeps SB Net and its approvals.
 The pi binary and its login state stay installed.
 EOF
 }

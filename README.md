@@ -1,10 +1,13 @@
 # weihung-basic-agent
 
-A user-root setup for [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) that installs standalone. One command links its skills and rules into your home directory, installs pi and a pinned set of pi packages, generates `~/.pi/agent/AGENTS.md`, and sets model routing for the subagents [pi-straw-boss](https://www.npmjs.com/package/pi-straw-boss) hosts in Herdr.
+A user-root setup for [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) that installs standalone.
+One command links its skills and rules into your home directory, installs pi and a pinned set of pi packages, generates `~/.pi/agent/AGENTS.md`, and sets model routing for the subagents [pi-straw-boss](https://www.npmjs.com/package/pi-straw-boss) hosts.
 
 ## Install
 
-Prerequisites: Node.js with npm, Python 3.10 or newer (the installers find `python3.14` down to `python3.10` when `python3` is older, as macOS's own is; `WEIHUNG_PYTHON` names one), Git, [Herdr](https://herdr.dev), and Claude Code logged in (Claude models reach pi through `pi-claude-bridge`, which uses its login).
+Prerequisites: Node.js with npm, Python 3.10 or newer (the installers find `python3.14` down to `python3.10` when `python3` is older, as macOS's own is; `WEIHUNG_PYTHON` names one), Git, and Claude Code logged in (Claude models reach pi through `pi-claude-bridge`, which uses its login).
+The default install also needs [Herdr](https://herdr.dev) on `PATH`.
+For pi alone, add `--no-herdr` to the last command below, or use `--no-herdr --with-orca` for pi with Orca.
 
 ```bash
 git clone https://github.com/wayne930242/weihung-basic-agent ~/projects/weihung-basic-agent
@@ -12,15 +15,19 @@ cd ~/projects/weihung-basic-agent
 bash scripts/install.sh
 ```
 
-Then start `pi` inside Herdr and run `/login` for the providers you use.
+Start `pi` in your terminal and run `/login` for the providers you use.
 
 - `--skip-external` writes configuration only: no npm, pi package, Herdr, or network installs.
 - `--home PATH` installs into another home directory, for a throwaway smoke test.
-- `--with-orca` adds [SB Net](docs/reference.md#sb-net-for-orca) to a running local Orca alongside Herdr.
+- `--no-herdr` skips Herdr setup and leaves existing integrations and plugins in place.
+  Basic remembers this choice across reinstalls and automatic updates until `--with-herdr` restores the default.
+- `--with-orca` adds [SB Net](docs/reference.md#sb-net-for-orca) to a running local Orca with or without Herdr.
+  This flag applies only to the current run.
   If Orca requests approval, review the permissions before running the printed command to finish the Orca step.
 - `--models-file PATH` sets this host's [model routing](docs/reference.md#models) and remembers the file for later installs; `--no-models-file` returns to the profile's shared routing.
 - `--force` backs up conflicting targets to `~/.local/state/weihung-agent-root/backups/<timestamp>/` before replacing them; without it a conflict stops the install.
-- `bash scripts/uninstall.sh` removes what the install added and restores what it backed up.
+- `bash scripts/uninstall.sh` removes what Basic added, including Herdr components from earlier installs, and restores what it backed up.
+  Orca keeps SB Net and its approvals.
 
 The installer never overwrites a file you own silently, and it is idempotent: re-run it after pulling changes.
 

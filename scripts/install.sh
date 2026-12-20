@@ -15,7 +15,7 @@ SAVED_OVERLAY=""
 NO_OVERLAY=0
 PROFILE=""
 CLAUDE_RULES_ARG=""
-MODELS_ARGS=()
+PREFLIGHT_ARGS=()
 TARGET_HOME="${HOME}"
 FORCE=0
 SKIP_EXTERNAL=0
@@ -25,7 +25,7 @@ BACKUP_ROOT=""
 usage() {
   cat <<'EOF'
 Usage: bash scripts/install.sh [--home PATH] [--force] [--skip-external] [--overlay PATH | --no-overlay] [--profile default|unattended]
-                               [--with-orca] [--claude-rules | --no-claude-rules]
+                               [--with-herdr | --no-herdr] [--with-orca] [--claude-rules | --no-claude-rules]
                                [--models-file PATH | --no-models-file]
 
 Installs this repository's pi setup:
@@ -36,8 +36,8 @@ Installs this repository's pi setup:
   - ~/.local/bin/codebase-memory-mcp when missing
   - --profile unattended (saved; a bare run keeps it, --profile default restores) leaves out the desktop-only packages,
     skills and tools and uses pi/AGENTS.unattended.md.in
-  - everything scripts/pi-target.py install manages: pi itself, its Herdr
-    integration, pi packages, anchorloop, this repository's pi package, the
+  - everything scripts/pi-target.py install manages: pi itself, the optional Herdr
+    integration and plugins, pi packages, anchorloop, this repository's pi package, the
     generated ~/.pi/agent/AGENTS.md, model routing, UI settings,
     the overlay's optional plugins (when their checkouts exist), team-toon-tack,
     and, when agy is on PATH, Antigravity CLI's cc-safety-net plugin and its
@@ -46,8 +46,13 @@ Installs this repository's pi setup:
 Pass --skip-external to install configuration only, without npm, pi, Herdr,
 or network installers.
 
---with-orca also installs SB Net in a running local Orca after pi setup.
-It applies only to this run, in your own home on the default profile with
+--no-herdr skips the Herdr CLI, leaving any existing integration and plugins
+in place. Basic remembers this choice until --with-herdr restores the default
+on either profile. Uninstall still removes Herdr items Basic added earlier.
+
+--with-orca installs SB Net in a running local Orca after pi setup.
+Combine it with --no-herdr to use Orca without Herdr.
+--with-orca applies only to this run, in your own home on the default profile with
 external installs enabled. If Orca needs approval, review its grants and
 retry just that step with the printed scripts/install-orca.py command.
 
@@ -224,6 +229,10 @@ while [[ $# -gt 0 ]]; do
       SKIP_EXTERNAL=1
       shift
       ;;
+    --with-herdr|--no-herdr)
+      PREFLIGHT_ARGS+=("$1")
+      shift
+      ;;
     --with-orca)
       WITH_ORCA=1
       shift
@@ -254,11 +263,11 @@ while [[ $# -gt 0 ]]; do
       ;;
     --models-file)
       [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "--models-file requires a path"
-      MODELS_ARGS+=("--models-file=$2")
+      PREFLIGHT_ARGS+=("--models-file=$2")
       shift 2
       ;;
     --no-models-file)
-      MODELS_ARGS+=(--no-models-file)
+      PREFLIGHT_ARGS+=(--no-models-file)
       shift
       ;;
     -h|--help)
@@ -289,8 +298,8 @@ if [[ -n "$OVERLAY_ROOT" ]]; then
   export WEIHUNG_OVERLAY="$OVERLAY_ROOT"
 fi
 
-# Validate the selected models before changing links or installing external tools.
-"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" install-preflight --home "$TARGET_HOME" ${PROFILE:+--profile "$PROFILE"} ${MODELS_ARGS[@]+"${MODELS_ARGS[@]}"}
+# Validate the options and selected models before changing links or installing external tools.
+"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" install-preflight --home "$TARGET_HOME" ${PROFILE:+--profile "$PROFILE"} ${PREFLIGHT_ARGS[@]+"${PREFLIGHT_ARGS[@]}"}
 
 mkdir -p "$TARGET_HOME/.agents/skills"
 
@@ -360,7 +369,7 @@ if [[ "$SKIP_EXTERNAL" -eq 1 ]]; then pi_args+=(--skip-external); fi
 if [[ "$FORCE" -eq 1 ]]; then pi_args+=(--force); fi
 if [[ -n "$PROFILE" ]]; then pi_args+=(--profile "$PROFILE"); fi
 if [[ -n "$CLAUDE_RULES_ARG" ]]; then pi_args+=("$CLAUDE_RULES_ARG"); fi
-"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" "${pi_args[@]}" ${MODELS_ARGS[@]+"${MODELS_ARGS[@]}"}
+"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" "${pi_args[@]}" ${PREFLIGHT_ARGS[@]+"${PREFLIGHT_ARGS[@]}"}
 
 if [[ "$WITH_ORCA" -eq 1 ]]; then
   if [[ "$SKIP_EXTERNAL" -eq 1 || ! "$TARGET_HOME" -ef "$HOME" ]]; then
