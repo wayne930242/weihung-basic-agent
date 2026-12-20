@@ -262,6 +262,13 @@ SCRIPTED_CLIS = ("agent-desktop",)
 HERDR_WEB_UI_ID = "devswha.herdr-web-ui"
 
 
+def require_herdr_for_restore(state: State) -> None:
+    # Legacy markers assume integration ownership, but only explicit plugin ownership triggers a lookup.
+    if (state.get("integration_installed", True) or not state.get("herdr_web_ui_preinstalled", True)
+            or any(not state.get(key, True) for _, _, _, key in HERDR_PLUGINS)):
+        external.require("herdr", "put herdr back on PATH and retry uninstall to remove the integration or plugins Basic installed")
+
+
 def retire_herdr_web_ui(ctx: Context) -> None:
     if "herdr_web_ui_preinstalled" not in ctx.state:
         return

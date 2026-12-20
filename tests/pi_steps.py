@@ -21,6 +21,25 @@ os.environ["PATH"] = path_without_agy()
 
 
 class StepTests(unittest.TestCase):
+    def test_uninstall_checks_each_source_of_herdr_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, PATH=""):
+            home = Path(directory)
+            marker = home / ".pi/agent/.weihung-agent-root.json"
+            marker.parent.mkdir(parents=True)
+            steps.uninstall(home, skip_external=False)
+            prior = {"herdr_enabled": False, "integration_installed": False, "herdr_web_ui_preinstalled": True,
+                     "straw_boss_plugin_preinstalled": True, "reaper_plugin_preinstalled": True}
+            for change in ({"integration_installed": True}, {"herdr_web_ui_preinstalled": False},
+                           {"straw_boss_plugin_preinstalled": False}, {"reaper_plugin_preinstalled": False}, None):
+                with self.subTest(change=change):
+                    marker.write_text(json.dumps({**prior, **change} if change else {}))
+                    with self.assertRaisesRegex(ValueError, "herdr is not on PATH"):
+                        steps.uninstall(home, skip_external=False)
+                    steps.uninstall(home, skip_external=True)
+            marker.write_text(json.dumps(prior))
+            steps.uninstall(home, skip_external=False)
+            self.assertFalse(marker.exists())
+
     def test_uninstall_restores_the_steps_in_reverse_install_order(self):
         calls = []
         recording = tuple(steps.Step(step.name, lambda ctx, name=step.name: calls.append(("apply", name)),

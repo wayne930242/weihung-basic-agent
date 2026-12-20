@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -227,7 +228,23 @@ esac
     before = herdr_calls.read_bytes()
     run("install.sh", home, env, "--no-herdr")
     assert herdr_calls.read_bytes() == before
+    # Hide both the fixture CLI and any real Herdr. Neither entry point may start restoring the home.
+    missing = {**env, "PATH": f"{bin_dir}:/usr/bin:/bin", "WEIHUNG_PYTHON": sys.executable}
+    (bin_dir / "herdr").rename(bin_dir / "herdr.hidden")
+    links = [agent / "rules", *home.glob(".agents/skills/*"), *agent.glob("flows/*")]
+    targets = {link: link.readlink() for link in links if link.is_symlink()}
+    assert agent / "rules" in targets and len(targets) > 1
+    files = (marker, agent / "settings.json", agent / "AGENTS.md", agent / "herdr-agents/config.json", calls, npm_calls, npx_calls)
+    snapshot = {path: path.read_bytes() for path in files}
+    for command in (["bash", str(ROOT / "scripts/uninstall.sh")], [sys.executable, str(ROOT / "scripts/pi-target.py"), "uninstall"]):
+        result = subprocess.run([*command, "--home", str(home)], env=missing, capture_output=True, text=True)
+        assert result.returncode and "herdr" in result.stderr, result.stderr
+        assert all(link.is_symlink() and link.readlink() == target for link, target in targets.items()), result.stderr
+        assert all(path.read_bytes() == data for path, data in snapshot.items()), result.stderr
+        assert "PATH" in result.stderr and "retry" in result.stderr, result.stderr
+    (bin_dir / "herdr.hidden").rename(bin_dir / "herdr")
     run("uninstall.sh", home, env)
+    assert not marker.exists() and not (agent / "rules").is_symlink()
     assert b"integration uninstall pi" in herdr_calls.read_bytes()[len(before):]
     assert STRAW_BOSS_PLUGIN_ID in herdr_plugins.read_text() and HERDR_PLUGINS[1][0] not in herdr_plugins.read_text()
 

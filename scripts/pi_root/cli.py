@@ -11,7 +11,7 @@ from .paths import MARKER, OVERLAY_VARIABLE, saved_overlay, saved_profile
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("migrate", "install-preflight", "install", "uninstall", "saved-overlay", "saved-profile", "dropped-skills"))
+    parser.add_argument("action", choices=("migrate", "install-preflight", "install", "uninstall-preflight", "uninstall", "saved-overlay", "saved-profile", "dropped-skills"))
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--skip-external", action="store_true")
     parser.add_argument("--force", action="store_true")
@@ -61,6 +61,8 @@ def main() -> None:
         elif args.action == "install":
             steps.install(home, args.skip_external, args.force, args.profile, claude_rules=args.claude_rules,
                           herdr_enabled=args.herdr_enabled, models_file=args.models_file, no_models_file=args.no_models_file)
+        elif args.action == "uninstall-preflight":
+            steps.uninstall_preflight(home, args.skip_external)
         elif args.action == "uninstall":
             steps.uninstall(home, args.skip_external)
     except ValueError as error:

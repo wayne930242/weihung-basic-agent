@@ -73,13 +73,21 @@ def install(home: Path, skip_external: bool, force: bool, profile: str | None = 
         ctx.save()
 
 
-def uninstall(home: Path, skip_external: bool) -> None:
+def uninstall_preflight(home: Path, skip_external: bool) -> Context | None:
     marker = home / MARKER
     if not marker.exists():
-        return
+        return None
     state = read_json(marker)
-    ctx = Context(home, state, skip_external, profile=state.get("profile", unattended.DEFAULT))
+    if not skip_external:
+        packages.require_herdr_for_restore(state)
+    return Context(home, state, skip_external, profile=state.get("profile", unattended.DEFAULT))
+
+
+def uninstall(home: Path, skip_external: bool) -> None:
+    ctx = uninstall_preflight(home, skip_external)
+    if ctx is None:
+        return
     for step in reversed(STEPS):
         step.restore(ctx)
-    marker.unlink()
+    (home / MARKER).unlink()
 

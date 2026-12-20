@@ -39,7 +39,8 @@ The installer is idempotent; re-run it after pulling changes.
 `bash scripts/uninstall.sh` (same `--home` and `--skip-external` options) removes this repository's links, packages, generated instructions, and settings, and restores what the install backed up.
 If Basic has always skipped Herdr, uninstall never calls it.
 If Basic previously installed the pi integration or Herdr plugins, keep `herdr` on `PATH` until uninstall finishes, even after `--no-herdr`.
-Otherwise uninstall can stop after removing some pi packages.
+If uninstall needs `herdr` and cannot find it, it stops before changing any files, links, or packages.
+Put `herdr` back on `PATH` and rerun `bash scripts/uninstall.sh` with the same options.
 Plugins that predated Basic stay, as do the pi binary and its logins.
 
 ### SB Net for Orca
