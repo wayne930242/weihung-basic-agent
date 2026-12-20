@@ -11,12 +11,17 @@ from .paths import MARKER, OVERLAY_VARIABLE, saved_overlay, saved_profile
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("migrate", "install-preflight", "install", "uninstall", "saved-overlay", "saved-profile", "dropped-skills"))
+    parser.add_argument("action", choices=("migrate", "install-preflight", "install", "uninstall-preflight", "uninstall", "saved-overlay", "saved-profile", "dropped-skills"))
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--skip-external", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--no-overlay", action="store_true", help="install without the overlay the last install recorded")
     parser.add_argument("--profile", choices=unattended.PROFILES, help="install profile; a run without it keeps the recorded one")
+    herdr = parser.add_mutually_exclusive_group()
+    herdr.add_argument("--no-herdr", dest="herdr_enabled", action="store_false", default=None,
+                       help="skip Herdr integration and plugins on this and later installs")
+    herdr.add_argument("--with-herdr", dest="herdr_enabled", action="store_true",
+                       help="resume installing the Herdr integration and plugins (the default)")
     rules = parser.add_mutually_exclusive_group()
     rules.add_argument("--no-claude-rules", dest="claude_rules", action="store_false", default=None,
                        help="leave the claude-rules extension (path-scoped ~/.claude/rules docs appended to tool results) out of the pi packages; saved")
@@ -27,6 +32,8 @@ def main() -> None:
     args = parser.parse_args()
     if (args.models_file or args.no_models_file) and args.action not in ("install", "install-preflight"):
         parser.error("--models-file and --no-models-file are install options")
+    if args.herdr_enabled is not None and args.action not in ("install", "install-preflight"):
+        parser.error("--with-herdr and --no-herdr are install options")
     if args.claude_rules is not None and args.action != "install":
         parser.error("--claude-rules and --no-claude-rules are install options")
     home = args.home.expanduser().resolve()
@@ -53,7 +60,9 @@ def main() -> None:
             configs.load_models(read_json(home / MARKER), args.models_file, args.no_models_file, args.profile)
         elif args.action == "install":
             steps.install(home, args.skip_external, args.force, args.profile, claude_rules=args.claude_rules,
-                          models_file=args.models_file, no_models_file=args.no_models_file)
+                          herdr_enabled=args.herdr_enabled, models_file=args.models_file, no_models_file=args.no_models_file)
+        elif args.action == "uninstall-preflight":
+            steps.uninstall_preflight(home, args.skip_external)
         elif args.action == "uninstall":
             steps.uninstall(home, args.skip_external)
     except ValueError as error:

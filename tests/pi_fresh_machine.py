@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -39,9 +40,9 @@ def write(path, content, executable=False):
         path.chmod(0o755)
 
 
-def run(script, home, env):
-    return subprocess.run(["bash", str(ROOT / "scripts" / script), "--home", str(home)],
-                          env=env, check=True, capture_output=True, text=True)
+def run(script: str, home: Path, env: dict[str, str], *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["bash", str(ROOT / "scripts" / script), "--home", str(home), *args],
+                          env=env, check=check, capture_output=True, text=True)
 
 
 with tempfile.TemporaryDirectory(prefix="pi-fresh-machine-") as temporary:
@@ -122,6 +123,12 @@ esac
            "WEIHUNG_OVERLAY": str(overlay), "PI_AGY_PLUGIN_MANIFEST_URL": upstream_manifest.as_uri(),
            "TEST_TTT_FIXTURE": str(fixture), "PI_SKILLS_GIT": str(pi_skills), "TEST_NPM_CALLS": str(npm_calls), **make_pin(base)}
     agent = home / ".pi/agent"
+    marker = agent / ".weihung-agent-root.json"
+    write(home / ".local/bin/codebase-memory-mcp", "#!/bin/sh\n", True)
+
+    result = run("install.sh", home, env, "--no-herdr", "--with-herdr", check=False)
+    assert result.returncode and "--no-herdr" in result.stderr and "--with-herdr" in result.stderr, result.stderr
+    assert not agent.exists() and not (home / ".agents").exists() and not npm_calls.exists()
 
     result = run("install.sh", home, env)
     assert "alpha" in result.stderr and "skipped" in result.stderr, result.stderr
@@ -178,7 +185,6 @@ esac
     assert f"remove {STRAW_BOSS}" in calls.read_text().splitlines()
 
     # herdr web ui is retired: an earlier install that added the plugin removes it once, one the user had stays.
-    marker = home / ".pi/agent/.weihung-agent-root.json"
     for preinstalled, removed in ((False, True), (True, False)):
         run("install.sh", home, env)
         write(herdr_plugins, f"- {HERDR_WEB_UI_ID} (herdr web ui) enabled\n")
@@ -191,6 +197,56 @@ esac
         assert "herdr_web_ui_preinstalled" not in json.loads(marker.read_text())
         run("uninstall.sh", home, env)
         herdr_plugins.unlink(missing_ok=True)
+
+    # No Herdr calls on a fresh opt-out, the scheduled bare reinstall, or uninstall, even with herdr on PATH.
+    before = herdr_calls.read_bytes()
+    bare = {**env, "WEIHUNG_OVERLAY": ""}
+    run("install.sh", home, bare, "--overlay", str(overlay), "--no-herdr")
+    run("install.sh", home, bare)
+    state = json.loads(marker.read_text())
+    assert state["overlay"] == str(overlay.resolve()) and state["integration_installed"] is False
+    assert STRAW_BOSS in json.loads((agent / "settings.json").read_text())["packages"]
+    assert json.loads((agent / "herdr-agents/config.json").read_text())["models"]
+    run("uninstall.sh", home, bare)
+    assert herdr_calls.read_bytes() == before
+
+    # Unattended still defaults to Herdr. Opting out defers retirement and preserves ownership until uninstall.
+    write(herdr_plugins, f"- {STRAW_BOSS_PLUGIN_ID} (Straw Boss) enabled [github:{STRAW_BOSS_PLUGIN[0]}@{STRAW_BOSS_PLUGIN[1]}]\n")
+    run("install.sh", home, env, "--profile", "unattended")
+    assert herdr_calls.read_bytes()[len(before):].startswith(b"integration install pi\n")
+    state = json.loads(marker.read_text())
+    marker.write_text(json.dumps({**state, "herdr_web_ui_preinstalled": False}))
+    write(herdr_plugins, herdr_plugins.read_text() + f"- {HERDR_WEB_UI_ID} (herdr web ui) enabled\n")
+    before = herdr_calls.read_bytes()
+    run("install.sh", home, env, "--no-herdr")
+    assert herdr_calls.read_bytes() == before
+    assert json.loads(marker.read_text())["herdr_web_ui_preinstalled"] is False
+    run("install.sh", home, env, "--with-herdr")
+    run("install.sh", home, env)
+    resumed = herdr_calls.read_bytes()[len(before):].decode().splitlines()
+    assert resumed.count("integration install pi") == 2 and f"plugin uninstall {HERDR_WEB_UI_ID}" in resumed
+    before = herdr_calls.read_bytes()
+    run("install.sh", home, env, "--no-herdr")
+    assert herdr_calls.read_bytes() == before
+    # Hide both the fixture CLI and any real Herdr. Neither entry point may start restoring the home.
+    missing = {**env, "PATH": f"{bin_dir}:/usr/bin:/bin", "WEIHUNG_PYTHON": sys.executable}
+    (bin_dir / "herdr").rename(bin_dir / "herdr.hidden")
+    links = [agent / "rules", *home.glob(".agents/skills/*"), *agent.glob("flows/*")]
+    targets = {link: link.readlink() for link in links if link.is_symlink()}
+    assert agent / "rules" in targets and len(targets) > 1
+    files = (marker, agent / "settings.json", agent / "AGENTS.md", agent / "herdr-agents/config.json", calls, npm_calls, npx_calls)
+    snapshot = {path: path.read_bytes() for path in files}
+    for command in (["bash", str(ROOT / "scripts/uninstall.sh")], [sys.executable, str(ROOT / "scripts/pi-target.py"), "uninstall"]):
+        result = subprocess.run([*command, "--home", str(home)], env=missing, capture_output=True, text=True)
+        assert result.returncode and "herdr" in result.stderr, result.stderr
+        assert all(link.is_symlink() and link.readlink() == target for link, target in targets.items()), result.stderr
+        assert all(path.read_bytes() == data for path, data in snapshot.items()), result.stderr
+        assert "PATH" in result.stderr and "retry" in result.stderr, result.stderr
+    (bin_dir / "herdr.hidden").rename(bin_dir / "herdr")
+    run("uninstall.sh", home, env)
+    assert not marker.exists() and not (agent / "rules").is_symlink()
+    assert b"integration uninstall pi" in herdr_calls.read_bytes()[len(before):]
+    assert STRAW_BOSS_PLUGIN_ID in herdr_plugins.read_text() and HERDR_PLUGINS[1][0] not in herdr_plugins.read_text()
 
     # pi-pins.py auto runs this same install: an upstream plugin ahead of the pin, or an unreachable one, skips the installer
     # with one warning and the install still succeeds.

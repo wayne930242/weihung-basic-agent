@@ -4,7 +4,9 @@ The long form of the [README](../README.md): what the installer writes, which pa
 
 ## New machine
 
-Prerequisites: Node.js with npm, Python 3, Git, Herdr, and Claude Code logged in with the account that should serve Claude models.
+Prerequisites: Node.js with npm, Python 3.10 or newer, Git, and Claude Code logged in with the account that should serve Claude models.
+Both install profiles expect `herdr` on `PATH` by default.
+Without Herdr, use `bash scripts/install.sh --no-herdr` for the last step below.
 
 ```bash
 git clone https://github.com/wayne930242/weihung-basic-agent ~/projects/weihung-basic-agent
@@ -12,7 +14,12 @@ cd ~/projects/weihung-basic-agent
 bash scripts/install.sh
 ```
 
-Then start `pi` inside Herdr and run `/login` for OpenAI Codex. Claude models need no pi login; the bridge uses Claude Code's. For browser work in your own Chrome, install the [Playwriter extension](https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe); clicking its icon on a tab hands that tab to agents, and clicking again takes it back.
+Start `pi` in a Herdr pane for the default setup or in an Orca terminal for `--no-herdr --with-orca`.
+Straw Boss needs one of these environments to launch subagents.
+With `--no-herdr` alone, pi also runs in a plain terminal without subagent dispatch.
+Run `/login` for OpenAI Codex.
+Claude models need no pi login; the bridge uses Claude Code's.
+For browser work in your own Chrome, install the [Playwriter extension](https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe); clicking its icon on a tab hands that tab to agents, and clicking again takes it back.
 
 An overlay (`--overlay PATH`) layers a second checkout over this one: its skills and flow templates are linked beside ours, its `pi/AGENTS.append.md` is appended to the generated `~/.pi/agent/AGENTS.md`, the `providers` of its `pi/models.json` are merged into `~/.pi/agent/models.json` (uninstall, or dropping a provider, puts back what it replaced), and its `overlay.json` may declare optional plugins, each a pi package in a checkout that may be absent (the plugin's `variable` environment variable overrides its default path). `overlay.json` looks like `{"plugins": {"alpha": {"name": "alpha", "variable": "PI_ALPHA_ROOT", "path": "../alpha"}}}`, with `path` relative to the overlay. The install records the overlay in the marker, so a later install or uninstall without `--overlay` (the daily `pi-pins.py auto` runs this repository's installer bare) keeps it, and uninstall removes the overlay's links and plugins even when its checkout is gone; `--no-overlay` installs without it.
 
@@ -20,16 +27,43 @@ Installer options:
 
 - `--home PATH` installs into another home directory, for example a throwaway smoke test.
 - `--skip-external` writes configuration only: no npm, pi package, Herdr, or network installs.
+- `--no-herdr` skips the Herdr CLI and leaves existing integrations and plugins in place.
+  Basic still installs `pi-straw-boss` and writes its model routing in `~/.pi/agent/herdr-agents/config.json`.
+  The marker records the choice as `herdr_enabled`, so a bare reinstall, including `pi-pins.py auto`, keeps it.
+  `--with-herdr` restores the default for subsequent installs, starting with this run.
+- `--with-orca` installs [SB Net](#sb-net-for-orca) in local Orca for this run only, independently of the Herdr setting.
 - `--models-file PATH` sets and remembers a host model routing file; `--no-models-file` clears it and uses the install profile's shared models.
 - `--force` backs up conflicting targets to `~/.local/state/weihung-agent-root/backups/<timestamp>/` before replacing them. Without it, a conflict stops the install.
 
-The installer is idempotent; re-run it after pulling changes. `bash scripts/uninstall.sh` (same `--home` and `--skip-external` options) removes this repository's links, packages, generated instructions, and settings, and restores what the install backed up. The pi binary and its logins stay.
+The installer is idempotent; re-run it after pulling changes.
+`bash scripts/uninstall.sh` (same `--home` and `--skip-external` options) removes this repository's links, packages, generated instructions, and settings, and restores what the install backed up.
+If Basic has always skipped Herdr, uninstall never calls it.
+If Basic previously installed the pi integration or Herdr plugins, keep `herdr` on `PATH` until uninstall finishes, even after `--no-herdr`.
+If uninstall needs `herdr` and cannot find it, it stops before changing any files, links, or packages.
+Put `herdr` back on `PATH` and rerun `bash scripts/uninstall.sh` with the same options.
+Plugins that predated Basic stay, as do the pi binary and its logins.
+
+### SB Net for Orca
+
+With local Orca running and its CLI on `PATH`, run `bash scripts/install.sh --no-herdr --with-orca` to add the SB Net panel without Herdr.
+Use `bash scripts/install.sh --with-orca` to keep the current Herdr setting.
+Basic does not remember the flag and skips Orca with `--skip-external`, in another home directory or on the unattended profile.
+If Basic is already up to date, run `python3.14 scripts/install-orca.py` to install just the panel from `~/.pi/agent/npm/node_modules/pi-straw-boss/orca-plugin`.
+The helper checks the npm package against Basic’s pin and compares the plugin’s own version, source and file hash with Orca’s copy.
+
+SB Net runs a Node.js worker with your account’s access to the machine.
+It reads workspaces and agent status and uses workspace write access to focus terminals.
+If Orca asks for approval, review the source and permissions it prints.
+To approve, run the command Basic prints with `--approve` and the exact fingerprint.
+Until then, the running copy stays in place.
+Orca manages the plugin and its approvals; uninstalling Basic leaves them in Orca.
 
 ## What the install sets up
 
 `scripts/install.sh` links the repository into the home directory and runs `scripts/pi-target.py install`, which:
 
-- installs or upgrades pi (`npm install -g @earendil-works/pi-coding-agent`) and runs `herdr integration install pi`, which reports each pi session's state to Herdr;
+- installs or upgrades pi (`npm install -g @earendil-works/pi-coding-agent`);
+- when Herdr is enabled, installs the pinned Straw Boss plugins and runs `herdr integration install pi` to report each pi session's state to Herdr;
 - installs the pinned [Playwriter](https://github.com/remorses/playwriter) CLI (`npm install -g playwriter@0.16.0`), which drives the user's own Chrome through the Playwriter extension; uninstall removes it only when this install added it;
 - installs the pinned [agent-desktop](https://github.com/vercel-labs/agent-desktop) CLI (`npm install -g agent-desktop@1.4.1 --allow-scripts=agent-desktop`: npm 12 blocks install scripts by default, and its postinstall links the native binary), which operates desktop apps through the accessibility tree, headless by default (no pointer move, no focus change); `skills/agent-desktop` points agents at the guides the binary carries (`agent-desktop skills get desktop`). On macOS it needs Accessibility (and Screen Recording for screenshots) for the app that launches it, such as the terminal; `agent-desktop permissions` shows the state. Uninstall removes it only when this install added it. It replaced `@injaneity/pi-computer-use`: install retires that package and gives back the `headless` key an earlier install set in `~/.pi/agent/extensions/pi-computer-use.json`; its helper app `~/Applications/pi-computer-use.app` stays until you delete it;
 - installs the pi packages below, anchorloop, and this repository as a local pi package.
@@ -90,7 +124,7 @@ The fork check still looks for a Git commit in that manifest, so `forks` and `ch
 | `@narumitw/pi-accounts` | Keeps named OAuth accounts per provider (for example several ChatGPT Codex logins) and switches the active one on request; it never rotates accounts by itself. |
 | `pi-code` | Claude Code's `.claude/rules` in every project: rules without `paths:` are inlined into the system prompt, and a rule with `paths:` globs is appended to the result of the first read, edit, or write that touches a matching file. A package filter loads only `extensions/claude-rules.ts`, because the package's other extensions duplicate the todo, MCP, subagent, and web packages above. Unscoped rules are delivered as context files, which `claude-bridge` forwards. `scripts/install.sh --no-claude-rules` leaves it out and removes an entry an earlier install added (pi only; Claude Code is untouched). The choice is saved in the marker (`claude_rules`), so a bare run keeps it; `--claude-rules` installs it again. |
 | anchorloop | The workflow skills: the `anchorloop` core loop and the entry skills (`answering`, `investigating`, `inspecting`, `coding`, `writing`, `solid-loop`) that the instructions route work through. Installed as `npm:pi-anchorloop@3.17.0`, pinned like the other npm packages, so `pi-pins.py auto` bumps it; an earlier git install is removed on install. To test an unpushed change, set `PI_ANCHORLOOP_ROOT` to the checkout and rerun the installer; unset it to return. |
-| `pi-straw-boss` | Straw Boss coordination in Herdr: a main session that needs to share resources or collaborate joins the net and becomes its tab's main agent; each workspace gets an on-demand `tower` tab that coordinates agents; `boss_status`, `call_tower`, and `boss_broadcast` (scope `all` also reaches sessions that did not join). Replaces the earlier `boss-say` skill from the straw-boss repository. Since 0.79.0 it also ships the role pack (its `roles/`: `scout`, `worker`, `reviewer`, `adversarial-reviewer`, `visual-tester`, `planner`, with their `tools:` lines); `/boss roles-check` checks it. Since 0.110.0 it hosts subagents, replacing pi-herdr-agents, which install retires (its npm release, the fork pin, and the fork checkout under `~/.pi/agent/git`): `subagent`, `subagent_cancel`, `subagent_resume`, and `subagents_list` on the Maestro engine (`@weihung1017/maestro` on npm, which carries the `complex-coding` task category, the `solutionSpace` routing guideline, the macOS process-identity and cancel-settle fixes, `panes.minSplitCols`, and the `pi-herdr-agents:exit-hold` event that `quota-resume.ts` and `monitor-hold.ts` use). Each child runs in a Herdr split pane of the caller's tab, with routing from `~/.pi/agent/herdr-agents/config.json`. It has no persistent specialists, `subagent_interrupt`, or managed worktrees: a parallel writer gets a worktree the caller creates under `~/.herdr/worktrees/<repo>/<branch>` and passes as `cwd`. It stands down when pi-herdr-agents is loaded; `/boss doctor` names the host state. |
+| `pi-straw-boss` | Straw Boss coordination in Herdr: a main session that needs to share resources or collaborate joins the net and becomes its tab's main agent; each workspace gets an on-demand `tower` tab that coordinates agents; `boss_status`, `call_tower`, and `boss_broadcast` (scope `all` also reaches sessions that did not join). Replaces the earlier `boss-say` skill from the straw-boss repository. Since 0.79.0 it also ships the role pack (its `roles/`: `scout`, `worker`, `reviewer`, `adversarial-reviewer`, `visual-tester`, `planner`, with their `tools:` lines); `/boss roles-check` checks it. Since 0.110.0 it hosts subagents, replacing pi-herdr-agents, which install retires (its npm release, the fork pin, and the fork checkout under `~/.pi/agent/git`): `subagent`, `subagent_cancel`, `subagent_resume`, and `subagents_list` on the Maestro engine (`@weihung1017/maestro` on npm, which carries the `complex-coding` task category, the `solutionSpace` routing guideline, the macOS process-identity and cancel-settle fixes, `panes.minSplitCols`, and the `pi-herdr-agents:exit-hold` event that `quota-resume.ts` and `monitor-hold.ts` use). Straw Boss launches children in Herdr or Orca, with routing from `~/.pi/agent/herdr-agents/config.json`. It has no persistent specialists, `subagent_interrupt`, or managed worktrees: a parallel writer gets a worktree the caller creates under `~/.herdr/worktrees/<repo>/<branch>` and passes as `cwd`. It stands down when pi-herdr-agents is loaded; `/boss doctor` names the host state. |
 
 The installer pins `npm:pi-todo-ledger@0.22.0` and `npm:pi-todo-monitor@0.2.0`.
 For a [same-pane handoff](specs/2026-12-17-compact-handoff/verification.md), Straw Boss must confirm the successor’s `todo-ledger:transfer` claim and receipt before it claims the monitors.
@@ -177,6 +211,8 @@ Retired compaction packages (removed on install; uninstall restores prior user e
 | `~/.pi/agent/herdr-agents/config.json` | [`models`](#models), `panes.mode` (`split`), `panes.direction` (`right`) |
 | `~/.pi/agent/mcp-adapter.json` | `settings.hostConfigDiscovery`, `settings.namespaceProxyTools`, `mcpServers.codebase-memory-mcp` |
 
+Basic sets `terminal.images` to `kitty` even with `--no-herdr`.
+Inline images need a terminal that supports the Kitty graphics protocol.
 Other keys in these files stay as the user wrote them.
 
 ## Instructions and rules

@@ -28,6 +28,8 @@ Uninstall flow:
 Without it, uninstall uses the overlay the install recorded; the overlay's skill
 links and optional plugins are removed with ours.
 
+Uninstall still uses Herdr to remove integrations and plugins Basic added
+before --no-herdr. Orca keeps SB Net and its approvals.
 The pi binary and its login state stay installed.
 EOF
 }
@@ -129,6 +131,11 @@ if [[ -n "$OVERLAY_ROOT" ]]; then
   export WEIHUNG_OVERLAY="$OVERLAY_ROOT"
 fi
 
+# Check before moving state or restoring links. Direct pi-target.py uninstall checks again before its own steps.
+pi_args=(--home "$TARGET_HOME")
+if [[ "$SKIP_EXTERNAL" -eq 1 ]]; then pi_args+=(--skip-external); fi
+"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" uninstall-preflight "${pi_args[@]}"
+
 # State and links from the repository's former name move first; the steps below use the new name.
 "$PYTHON" "$REPO_ROOT/scripts/pi-target.py" migrate --home "$TARGET_HOME"
 
@@ -150,9 +157,7 @@ if [[ -L "$TARGET_HOME/.pi/agent/agents" && "$(readlink "$TARGET_HOME/.pi/agent/
   restore_or_remove "$TARGET_HOME/.pi/agent/agents"
 fi
 
-pi_args=(uninstall --home "$TARGET_HOME")
-if [[ "$SKIP_EXTERNAL" -eq 1 ]]; then pi_args+=(--skip-external); fi
-"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" "${pi_args[@]}"
+"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" uninstall "${pi_args[@]}"
 
 rmdir "$TARGET_HOME/.agents/skills" "$TARGET_HOME/.agents" 2>/dev/null || true
 
