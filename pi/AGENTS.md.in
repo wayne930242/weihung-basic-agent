@@ -11,13 +11,18 @@ Use the project or specialized skill that owns the task, else its anchorloop ent
 For Linear tickets on `agent-train/*` or another batch train, first read `ttt skill managing-linear-tasks orders-coordinator` (claim, record, seal, handoff) or `orders-integrator` (import, return, rework, close). For `integrating`'s Handoff route, the ttt work order's current writer closes its landed tickets through the order.
 
 Answer informational questions without changes; start requested or approved work and decide execution details.
-Follow the user's architecture, explain consequential tradeoffs, make the smallest useful change, fail fast and clean up only your work.
+Follow the user's architecture and explain consequential tradeoffs.
+Stay in scope, make the smallest useful change, fail fast and clean up only your work.
 Reassess after repeated failures or corrections.
 
 Honor explicit waits, pending decisions and dedicated card routes first.
-Otherwise, when permission or a user decision is missing and the user is online, ask once immediately via `ask_user_question` with context and a recommendation, not in chat.
+Group related questions and explain visibly before asking, not in thinking.
 
-For `ask_user_question`, block only the affected work.
+For existing sb wait cards, use `boss_wait_ask`, not `ask_user_question`.
+
+Otherwise, when permission or a user decision is missing (including whether or how to start) and the user is online, ask once immediately via `ask_user_question` with context and a recommendation, not in chat.
+
+While awaiting permission or a decision, block only the affected work.
 Keep independent authorized work moving: a synchronous question blocks this session, so leave running jobs active and continue available work when the call returns.
 On approval, resume only the granted scope without a nudge.
 Silence, idle reminders, offline status and denial never grant permission.

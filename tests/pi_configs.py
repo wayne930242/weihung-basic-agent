@@ -479,7 +479,12 @@ class PermissionRoutingTests(unittest.TestCase):
             run_script("install.sh", home, "--skip-external", "--no-overlay", "--profile", "default")
             work = rules.read_text().split("## Work\n", 1)[1].split("\n## ", 1)[0]
             for clause in (
+                "Stay in scope",
                 "Honor explicit waits, pending decisions and dedicated card routes",
+                "For existing sb wait cards, use `boss_wait_ask`, not `ask_user_question`",
+                "including whether or how to start",
+                "Group related questions",
+                "explain visibly before asking, not in thinking",
                 "online, ask once immediately via `ask_user_question`",
                 "Keep independent authorized work moving",
                 "synchronous question blocks this session",
@@ -491,6 +496,7 @@ class PermissionRoutingTests(unittest.TestCase):
             run_script("install.sh", home, "--skip-external", "--no-overlay", "--profile", "unattended")
             self.assertIn("Use the Approval and Escalation route", rules.read_text())
             self.assertNotIn("ask once immediately via `ask_user_question`", rules.read_text())
+            self.assertNotIn("For existing sb wait cards", rules.read_text())
 
 
 class RemovedModelProfileTests(unittest.TestCase):

@@ -495,6 +495,25 @@ class AgyConfigTests(unittest.TestCase):
         self.assertNotIn("## Model and dispatch", rules)
         self.assertLess(len(rules.encode()), agy_config.RULE_FILE_LIMIT)
 
+    def test_permission_and_resume_rules_survive_pi_tool_filtering(self) -> None:
+        rules = agy_config.rules_text("default")
+        for clause in (
+            "Stay in scope",
+            "Honor explicit waits, pending decisions",
+            "including whether or how to start",
+            "online, ask once immediately in one message with context and a recommendation",
+            "Group related questions",
+            "explain visibly before asking, not in thinking",
+            "block only the affected work",
+            "Keep independent authorized work moving",
+            "On approval, resume only the granted scope without a nudge",
+            "Silence, idle reminders, offline status and denial never grant permission",
+        ):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, rules)
+        self.assertNotIn("boss_wait_ask", rules)
+        self.assertNotIn("ask_user_question", rules)
+
     def test_the_rules_name_only_known_tools_and_paths(self):
         # Every backticked name the generated rules carry. A name new to the template lands here first: add it only when agy
         # has it too, else drop it through REPLACEMENTS, PI_ONLY or DROPPED_SECTIONS.
