@@ -49,8 +49,8 @@ RULE_FILE_LIMIT = 24_000
 # pi wording with an agy counterpart, applied before the filter below; tests/pi_agy.py checks each still matches the template.
 REPLACEMENTS = (
     ("# Pi user instructions", "# User instructions"),
-    ("Group all user questions in `ask_user_question`, not chat; give needed explanations visibly before asking, not in thinking.",
-     "Ask all user questions together in one message, with needed explanations given visibly before asking, not in thinking."),
+    ("via `ask_user_question` with context and a recommendation, not in chat.",
+     "in one message with context and a recommendation."),
     ("Start processes that outlive the command (servers, watchers) with `MonitorCreate`, never bash `&` or `nohup`. "
      "Record PID and port; finish with `MonitorStop` and check both for leftovers.",
      "Start processes that outlive the command (servers, watchers) as background tasks of the terminal tool, never shell `&` "

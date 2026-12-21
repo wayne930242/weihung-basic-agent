@@ -10,7 +10,17 @@ Use the project or specialized skill that owns the task, else its anchorloop ent
 
 For Linear tickets on `agent-train/*` or another batch train, first read `ttt skill managing-linear-tasks orders-coordinator` (claim, record, seal, handoff) or `orders-integrator` (import, return, rework, close). For `integrating`'s Handoff route, the ttt work order's current writer closes its landed tickets through the order.
 
-Answer informational questions without making changes. Start planning and implementing the work the user requests or approves. Follow the user's architecture; explain consequential tradeoffs. Stay in scope, make the smallest useful change, fail fast, and clean up only your work. Decide execution details. Ask once, as soon as you need permission or a user decision (including whether or how to start), with context and a recommendation. Group all user questions in `ask_user_question`, not chat; give needed explanations visibly before asking, not in thinking. After repeated failures or corrections, reassess the task and evidence.
+Answer informational questions without changes; start requested or approved work and decide execution details.
+Follow the user's architecture, explain consequential tradeoffs, make the smallest useful change, fail fast and clean up only your work.
+Reassess after repeated failures or corrections.
+
+Honor explicit waits, pending decisions and dedicated card routes first.
+Otherwise, when permission or a user decision is missing and the user is online, ask once immediately via `ask_user_question` with context and a recommendation, not in chat.
+
+For `ask_user_question`, block only the affected work.
+Keep independent authorized work moving: a synchronous question blocks this session, so leave running jobs active and continue available work when the call returns.
+On approval, resume only the granted scope without a nudge.
+Silence, idle reminders, offline status and denial never grant permission.
 
 Before app work outside the session directory, read its `AGENTS.md` (else `CLAUDE.md`), check `.claude/skills/`, and follow applicable language, Git, deployment and UI rules in its `rules/`.
 

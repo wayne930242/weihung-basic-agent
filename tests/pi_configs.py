@@ -471,6 +471,28 @@ class HerdrModelsTests(unittest.TestCase):
             self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(self.repo_models))
 
 
+class PermissionRoutingTests(unittest.TestCase):
+    def test_installed_permission_rule_is_interactive_only(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            rules = home / ".pi/agent/AGENTS.md"
+            run_script("install.sh", home, "--skip-external", "--no-overlay", "--profile", "default")
+            work = rules.read_text().split("## Work\n", 1)[1].split("\n## ", 1)[0]
+            for clause in (
+                "Honor explicit waits, pending decisions and dedicated card routes",
+                "online, ask once immediately via `ask_user_question`",
+                "Keep independent authorized work moving",
+                "synchronous question blocks this session",
+                "On approval, resume only the granted scope without a nudge",
+                "Silence, idle reminders, offline status and denial never grant permission",
+            ):
+                with self.subTest(clause=clause):
+                    self.assertIn(clause, work)
+            run_script("install.sh", home, "--skip-external", "--no-overlay", "--profile", "unattended")
+            self.assertIn("Use the Approval and Escalation route", rules.read_text())
+            self.assertNotIn("ask once immediately via `ask_user_question`", rules.read_text())
+
+
 class RemovedModelProfileTests(unittest.TestCase):
     """The model strategy profile was removed on 2026-10-03; models live in pi/herdr-agents-models.json."""
 
