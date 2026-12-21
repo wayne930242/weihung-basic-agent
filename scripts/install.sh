@@ -50,11 +50,11 @@ or network installers.
 in place. Basic remembers this choice until --with-herdr restores the default
 on either profile. Uninstall still removes Herdr items Basic added earlier.
 
---with-orca installs SB Net in a running local Orca after pi setup.
-Combine it with --no-herdr to use Orca without Herdr.
---with-orca applies only to this run, in your own home on the default profile with
-external installs enabled. If Orca needs approval, review its grants and
-retry just that step with the printed scripts/install-orca.py command.
+--with-orca enables Orca skills and browser guidance in pi on the default
+profile until the next install. Combine it with --no-herdr to skip Herdr.
+With external installs enabled in your own home, it also installs SB Net in
+local Orca. If Orca needs approval, review its grants and retry just that
+step with the printed scripts/install-orca.py command.
 
 Start pi in a Herdr pane by default or in an Orca terminal with
 --no-herdr --with-orca. In a plain terminal, pi runs without Straw Boss
@@ -369,6 +369,7 @@ install_codebase_memory_mcp
 
 pi_args=(install --home "$TARGET_HOME")
 if [[ "$NO_OVERLAY" -eq 1 ]]; then pi_args+=(--no-overlay); fi
+if [[ "$WITH_ORCA" -eq 1 ]]; then pi_args+=(--with-orca); fi
 if [[ "$SKIP_EXTERNAL" -eq 1 ]]; then pi_args+=(--skip-external); fi
 if [[ "$FORCE" -eq 1 ]]; then pi_args+=(--force); fi
 if [[ -n "$PROFILE" ]]; then pi_args+=(--profile "$PROFILE"); fi

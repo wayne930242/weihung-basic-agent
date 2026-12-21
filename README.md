@@ -24,8 +24,8 @@ Run `/login` for the providers you use.
 - `--home PATH` installs into another home directory, for a throwaway smoke test.
 - `--no-herdr` skips Herdr setup and leaves existing integrations and plugins in place.
   Basic remembers this choice across reinstalls and automatic updates until `--with-herdr` restores the default.
-- `--with-orca` adds [SB Net](docs/reference.md#sb-net-for-orca) to a running local Orca with or without Herdr.
-  This flag applies only to the current run.
+- `--with-orca` lets pi discover Orca’s installed skills, adds browser guidance and installs [SB Net](docs/reference.md#sb-net-for-orca) in a running local Orca.
+  The next install without the flag hides those skills and removes the guidance, leaving SB Net in place.
   If Orca requests approval, review the permissions before running the printed command to finish the Orca step.
 - `--models-file PATH` sets this host's [model routing](docs/reference.md#models) and remembers the file for later installs; `--no-models-file` returns to the profile's shared routing.
 - `--force` backs up conflicting targets to `~/.local/state/weihung-agent-root/backups/<timestamp>/` before replacing them; without it a conflict stops the install.
@@ -93,6 +93,8 @@ To change those, fork it and point your overlay's installer at the fork.
 Model routing comes from the install profile unless you pass `--models-file PATH`.
 
 ## Tests
+
+`tests/pi_orca.py` needs `pi` on `PATH` to check skill discovery offline in a temporary home directory.
 
 ```bash
 bash tests/install.sh

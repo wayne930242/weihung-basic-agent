@@ -31,7 +31,7 @@ Installer options:
   Basic still installs `pi-straw-boss` and writes its model routing in `~/.pi/agent/herdr-agents/config.json`.
   The marker records the choice as `herdr_enabled`, so a bare reinstall, including `pi-pins.py auto`, keeps it.
   `--with-herdr` restores the default for subsequent installs, starting with this run.
-- `--with-orca` installs [SB Net](#sb-net-for-orca) in local Orca for this run only, independently of the Herdr setting.
+- `--with-orca` enables Orca guidance in pi and installs [SB Net](#sb-net-for-orca) in local Orca, independently of the Herdr setting.
 - `--models-file PATH` sets and remembers a host model routing file; `--no-models-file` clears it and uses the install profile's shared models.
 - `--force` backs up conflicting targets to `~/.local/state/weihung-agent-root/backups/<timestamp>/` before replacing them. Without it, a conflict stops the install.
 
@@ -47,7 +47,11 @@ Plugins that predated Basic stay, as do the pi binary and its logins.
 
 With local Orca running and its CLI on `PATH`, run `bash scripts/install.sh --no-herdr --with-orca` to add the SB Net panel without Herdr.
 Use `bash scripts/install.sh --with-orca` to keep the current Herdr setting.
-Basic does not remember the flag and skips Orca with `--skip-external`, in another home directory or on the unattended profile.
+By default, Basic excludes `orca-cli`, `orca-computer-use` and `orchestration` under `~/.agents/skills/` from pi’s skill list without changing their files.
+On the default profile, `--with-orca` removes only the exclusions Basic added and puts Orca browser instructions in `~/.pi/agent/AGENTS.md`.
+The next install without the flag restores the default, including during automatic updates.
+Use `--skip-external --with-orca` for the guidance alone.
+Basic skips the panel in another home directory and skips both steps on the unattended profile.
 If Basic is already up to date, run `python3.14 scripts/install-orca.py` to install just the panel from `~/.pi/agent/npm/node_modules/pi-straw-boss/orca-plugin`.
 The helper checks the npm package against Basic’s pin and compares the plugin’s own version, source and file hash with Orca’s copy.
 

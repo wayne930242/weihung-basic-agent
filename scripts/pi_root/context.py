@@ -27,6 +27,7 @@ class Context:
     # The install profile (unattended.PROFILES); a run without --profile keeps the one the marker recorded.
     profile: str = "default"
     model_source: ModelSource | None = None
+    with_orca: bool = False
     # Optional plugin checkouts an earlier install recorded and this machine no longer has.
     gone_plugins: list[str] = field(default_factory=list)
 

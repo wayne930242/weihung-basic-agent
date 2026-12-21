@@ -1,6 +1,6 @@
 # Browser
 
-- During development, use Orca's built-in browser when the `orca-cli` skill is installed and the browser is available. Follow its `references/browser.md`, pin each tab with `--page`, and close your tabs afterward. Otherwise use headless `agent-browser` for session-free UI checks or checks that bypass authentication.
+- For session-free UI checks or checks that bypass authentication, use headless `agent-browser` by default.
 - For full end-to-end tests or the user's existing Chrome session, use Playwriter. The next four rules apply only to Playwriter.
 - Read `playwriter skill` once per session. Use installed `playwriter`, never `npx playwriter@latest`: version mismatches restart the relay.
 - Pi starts the relay at `127.0.0.1:19988`. If disconnected, ask the user to open Chrome or reload the extension; never relaunch Chrome or use `--remote-debugging-port`.

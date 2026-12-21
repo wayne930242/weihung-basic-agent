@@ -22,6 +22,7 @@ def main() -> None:
                        help="skip Herdr integration and plugins on this and later installs")
     herdr.add_argument("--with-herdr", dest="herdr_enabled", action="store_true",
                        help="resume installing the Herdr integration and plugins (the default)")
+    parser.add_argument("--with-orca", action="store_true", help="include Orca guidance in pi for this install")
     rules = parser.add_mutually_exclusive_group()
     rules.add_argument("--no-claude-rules", dest="claude_rules", action="store_false", default=None,
                        help="leave the claude-rules extension (path-scoped ~/.claude/rules docs appended to tool results) out of the pi packages; saved")
@@ -34,6 +35,8 @@ def main() -> None:
         parser.error("--models-file and --no-models-file are install options")
     if args.herdr_enabled is not None and args.action not in ("install", "install-preflight"):
         parser.error("--with-herdr and --no-herdr are install options")
+    if args.with_orca and args.action != "install":
+        parser.error("--with-orca is an install option")
     if args.claude_rules is not None and args.action != "install":
         parser.error("--claude-rules and --no-claude-rules are install options")
     home = args.home.expanduser().resolve()
@@ -59,7 +62,7 @@ def main() -> None:
         if args.action == "install-preflight":
             configs.load_models(read_json(home / MARKER), args.models_file, args.no_models_file, args.profile)
         elif args.action == "install":
-            steps.install(home, args.skip_external, args.force, args.profile, claude_rules=args.claude_rules,
+            steps.install(home, args.skip_external, args.force, args.profile, claude_rules=args.claude_rules, with_orca=args.with_orca,
                           herdr_enabled=args.herdr_enabled, models_file=args.models_file, no_models_file=args.no_models_file)
         elif args.action == "uninstall-preflight":
             steps.uninstall_preflight(home, args.skip_external)

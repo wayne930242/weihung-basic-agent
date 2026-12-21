@@ -10,9 +10,11 @@ from .paths import ROOT, overlay_root
 from .unattended import instructions_template
 
 
-def instructions(profile: str | None = None) -> str:
-    """The profile's template, followed by the overlay's pi/AGENTS.append.md when an overlay is layered on."""
+def instructions(profile: str | None = None, *, with_orca: bool = False) -> str:
+    """The profile's template, optional browser guidance, then the overlay's pi/AGENTS.append.md."""
     text = instructions_template(ROOT, profile).read_text().rstrip() + "\n"
+    if with_orca:
+        text += "\n" + (ROOT / "pi/AGENTS.orca.md.in").read_text().rstrip() + "\n"
     overlay = overlay_root()
     if overlay and (overlay / "pi/AGENTS.append.md").is_file():
         text += "\n" + (overlay / "pi/AGENTS.append.md").read_text().rstrip() + "\n"
@@ -31,7 +33,7 @@ def apply(ctx: Context) -> None:
     """Write the generated file, backing up a user-owned one only with --force."""
     state = ctx.state
     target = path(ctx.home)
-    content = instructions(ctx.profile)
+    content = instructions(ctx.profile, with_orca=ctx.with_orca)
     current_hash = hashlib.sha256(target.read_bytes()).hexdigest() if target.exists() else None
     if current_hash and (ctx.first_install or current_hash != state.get("instructions_hash")):
         if not ctx.force:

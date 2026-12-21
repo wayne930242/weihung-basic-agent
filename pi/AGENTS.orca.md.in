@@ -1,0 +1,4 @@
+## Development browser
+
+During development, prefer Orca's built-in browser over headless `agent-browser` when the `orca-cli` skill and the browser are available.
+Follow the skill's `references/browser.md`, pin each tab with `--page`, and close your tabs afterward.

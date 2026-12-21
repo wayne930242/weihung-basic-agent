@@ -230,6 +230,64 @@ pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=os.environ["ACCOUNT_HOME"])
         self.env["MODE"] = "wrong-result"
         self.assertNotEqual(self.retry("--approve", FINGERPRINT).returncode, 0)
 
+    def discovered_skills(self) -> set[str]:
+        # Ask Pi itself: ~/.agents/skills and ~/.pi/agent/skills have different discovery roots.
+        result = subprocess.run(["pi", "--offline", "--mode", "rpc", "--no-session", "--no-approve", "--no-extensions"],
+                                cwd=self.home, env={"HOME": str(self.home), "PATH": os.environ["PATH"]},
+                                input='{"type":"get_commands"}\n', capture_output=True, text=True, timeout=30, check=True)
+        reply = json.loads(result.stdout)
+        self.assertTrue(reply["success"], reply)
+        return {row["name"].removeprefix("skill:") for row in reply["data"]["commands"] if row["source"] == "skill"}
+
+    def test_prompt_opt_in_round_trip_on_existing_install(self) -> None:
+        orca = {"orca-cli", "orca-computer-use", "orchestration"}
+        originals = {}
+        for name in orca | {"orca-cli-extra"}:
+            path = self.home / ".agents/skills" / name / "SKILL.md"
+            path.parent.mkdir(parents=True)
+            originals[path] = f"---\nname: {name}\ndescription: Use {name}\n---\n"
+            path.write_text(originals[path])
+        agent = self.marker.parent
+        settings = agent / "settings.json"
+        user = ["!old", "+skills/orca-cli/SKILL.md"]
+        settings.write_text(json.dumps({"skills": user, "defaultTools": ["read"]}))
+        self.assertTrue(orca <= self.discovered_skills())
+        for flags in [(), ("--with-orca",), ()]:
+            result = self.shell("--skip-external", *flags)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            actual = self.discovered_skills()
+            self.assertTrue({"orchestrate", "orca-cli-extra"} <= actual)
+            with self.subTest(flags=flags, surface="skills"):
+                self.assertEqual(actual & orca, orca if flags else set())
+            guidance = (agent / "AGENTS.md").read_text() + (agent / "rules/browser.md").read_text()
+            with self.subTest(flags=flags, surface="browser"):
+                self.assertEqual("Orca" in guidance, bool(flags))
+                self.assertEqual("orca-cli" in guidance, bool(flags))
+                self.assertIn("agent-browser", guidance)
+                self.assertIn("Playwriter", guidance)
+            current = json.loads(settings.read_text())
+            self.assertEqual(current["defaultTools"], ["read"])
+            self.assertEqual(current["skills"][:len(user)], user)
+            if flags:
+                self.assertEqual(current["skills"], user)
+            self.assertEqual({path: path.read_text() for path in originals}, originals)
+        self.assertEqual(self.calls(), [["pi", "install"]] * 3)
+
+    def test_reinstall_and_uninstall_own_only_added_skill_exclusions(self) -> None:
+        self.marker.unlink()
+        settings = self.marker.parent / "settings.json"
+        user = ["-~/.agents/skills/orca-cli/SKILL.md", "!unrelated"]
+        settings.write_text(json.dumps({"skills": user}))
+        for _ in range(2):
+            result = self.shell("--skip-external")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            current = json.loads(settings.read_text())
+            self.assertEqual(len(current["skills"]), len(user) + 2)
+        current["skills"].append("+later")
+        settings.write_text(json.dumps(current))
+        subprocess.run(["bash", ROOT / "scripts/uninstall.sh", "--skip-external"], env=self.env, capture_output=True, check=True)
+        self.assertEqual(json.loads(settings.read_text())["skills"], [*user, "+later"])
+
     def test_opt_in_only_after_package_install(self) -> None:
         result = self.shell("--with-orca")
         self.assertEqual(result.returncode, 3, result.stderr)
