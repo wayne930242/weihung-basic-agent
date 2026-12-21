@@ -499,6 +499,9 @@ class AgyConfigTests(unittest.TestCase):
         rules = agy_config.rules_text("default")
         for clause in (
             "Stay in scope",
+            "each actor, target, action and environment",
+            "the user's latest explicit decision or revocation, never a draft",
+            "Ask only for missing permission or user decisions",
             "Honor explicit waits, pending decisions",
             "including whether or how to start",
             "online, ask once immediately in one message with context and a recommendation",
@@ -513,6 +516,13 @@ class AgyConfigTests(unittest.TestCase):
                 self.assertIn(clause, rules)
         self.assertNotIn("boss_wait_ask", rules)
         self.assertNotIn("ask_user_question", rules)
+
+    def test_verification_survives_pi_tool_filtering(self) -> None:
+        rules = agy_config.rules_text("default")
+        self.assertNotIn("Test minimally", rules)
+        self.assertIn("smallest check that catches the fault", rules)
+        self.assertIn("retest edits and reuse still-valid passes", rules)
+        self.assertIn("Keep mandatory gates and slow suites at their scheduled stages", rules)
 
     def test_the_rules_name_only_known_tools_and_paths(self):
         # Every backticked name the generated rules carry. A name new to the template lands here first: add it only when agy

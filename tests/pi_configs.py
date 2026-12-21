@@ -477,9 +477,13 @@ class PermissionRoutingTests(unittest.TestCase):
             home = Path(directory)
             rules = home / ".pi/agent/AGENTS.md"
             run_script("install.sh", home, "--skip-external", "--no-overlay", "--profile", "default")
-            work = rules.read_text().split("## Work\n", 1)[1].split("\n## ", 1)[0]
+            rendered = rules.read_text()
+            work = rendered.split("## Work\n", 1)[1].split("\n## ", 1)[0]
             for clause in (
                 "Stay in scope",
+                "each actor, target, action and environment",
+                "the user's latest explicit decision or revocation, never a draft",
+                "Ask only for missing permission or user decisions",
                 "Honor explicit waits, pending decisions and dedicated card routes",
                 "For existing sb wait cards, use `boss_wait_ask`, not `ask_user_question`",
                 "including whether or how to start",
@@ -493,6 +497,15 @@ class PermissionRoutingTests(unittest.TestCase):
             ):
                 with self.subTest(clause=clause):
                     self.assertIn(clause, work)
+            verification = rendered.split("## Verification and delivery\n", 1)[1]
+            for clause in (
+                "smallest check that catches the fault",
+                "retest edits and reuse still-valid passes",
+                "Keep mandatory gates and slow suites at their scheduled stages",
+            ):
+                with self.subTest(clause=clause):
+                    self.assertIn(clause, verification)
+            self.assertNotIn("Test minimally", rendered)
             run_script("install.sh", home, "--skip-external", "--no-overlay", "--profile", "unattended")
             self.assertIn("Use the Approval and Escalation route", rules.read_text())
             self.assertNotIn("ask once immediately via `ask_user_question`", rules.read_text())

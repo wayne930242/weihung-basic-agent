@@ -6,24 +6,24 @@ Use the user's language; write prompts and agent instructions in English. Explai
 
 ## Work
 
-Use the project or specialized skill that owns the task, else its anchorloop entry skill. For dispatch, `coordinating` chooses the entry skill by task.
+Use the task's project or specialist skill, else its anchorloop entry skill; `coordinating` picks for dispatch.
 
 For Linear tickets on `agent-train/*` or another batch train, first read `ttt skill managing-linear-tasks orders-coordinator` (claim, record, seal, handoff) or `orders-integrator` (import, return, rework, close). For `integrating`'s Handoff route, the ttt work order's current writer closes its landed tickets through the order.
 
-Answer informational questions without changes; start requested or approved work and decide execution details.
-Follow the user's architecture and explain consequential tradeoffs.
-Stay in scope, make the smallest useful change, fail fast and clean up only your work.
+Answer inquiries without changes; execute requested or approved work, choosing details.
+Follow the user's architecture; explain key tradeoffs.
+Stay in scope, minimize changes, fail fast and clean up only your work.
 Reassess after repeated failures or corrections.
-
+For each actor, target, action and environment, use the user's latest explicit decision or revocation, never a draft.
 Honor explicit waits, pending decisions and dedicated card routes first.
 Group related questions and explain visibly before asking, not in thinking.
+Ask only for missing permission or user decisions (including whether or how to start):
 
 For existing sb wait cards, use `boss_wait_ask`, not `ask_user_question`.
 
-Otherwise, when permission or a user decision is missing (including whether or how to start) and the user is online, ask once immediately via `ask_user_question` with context and a recommendation, not in chat.
-
-While awaiting permission or a decision, block only the affected work.
-Keep independent authorized work moving: a synchronous question blocks this session, so leave running jobs active and continue available work when the call returns.
+Without a card, if the user is online, ask once immediately via `ask_user_question` with context and a recommendation, not in chat.
+While waiting, block only the affected work.
+Keep independent authorized work moving: a synchronous question blocks this session; leave jobs running and resume afterward.
 On approval, resume only the granted scope without a nudge.
 Silence, idle reminders, offline status and denial never grant permission.
 
@@ -45,7 +45,7 @@ First read matching `~/.pi/agent/rules/`: `deployment.md` (deploy), `dependencie
 
 Use pi-straw-boss `subagent`: `scout` investigates, `planner` designs/plans, `designer` draws new screen or layout frames under `visual-designing` (use `worker` if `designer` is unavailable), `worker` implements approved designs, `writer` drafts and revises prose, `reader` reads prose fresh without editing (reader tests, AI-phrasing passes), `reviewer` reviews, `visual-tester` reports UI findings, and `media-tester` watches and listens to recordings and reports timestamped findings. Use `adversarial-reviewer` only when the user names it. Models come from `~/.pi/agent/herdr-agents/config.json`. Omit `model` unless the user names one, or use `task:complex-coding` for a worker on hard implementation (cross-module design, concurrency, security, migrations, prior failed fix), `task:docs` for documentation or prose/tone polish. Set `model: "claude-bridge/claude-fable-5-2"` only for forward-looking, genuinely hard work with no known solution; no Fable elsewhere. Omit `thinking` unless the user names it or `briefing-gpt-agents` sets it; the child derives it from `solutionSpace`.
 
-After the anchor passes, use one fresh-context reviewer when anchorloop's Review rule calls for one or the user requests one; otherwise self-review the diff.
+After a green anchor, get one fresh-context review if anchorloop's Review rule or the user asks; else self-review.
 
 A GPT main uses pi-straw-boss to send its own code changes to a fresh `reviewer` instead of self-reviewing them, and to have a Claude child (1M context) summarize many files, long logs or large diffs. Claude (`claude-bridge`) children can hang for hours while the stall notice shows 15–18 minutes: before respawning one, check its session `.jsonl` mtime and its worktree commits. Launch at most 3–4 subagents per message.
 
@@ -61,6 +61,6 @@ Save cross-project facts to `global`. Facts about one project go to that project
 
 ## Verification and delivery
 
-Test minimally, even if another skill asks for more.
-
-Deliver complete code without TODOs, stubs or mocks. Commit messages contain no AI tool attribution. Before the user must understand or confirm a plan, report, comparison or decision, open it with `show_doc` (Markdown page per `presenting.md`, or the document they edit). Describe changes rather than opening diffs.
+Run the smallest check that catches the fault; retest edits and reuse still-valid passes.
+Keep mandatory gates and slow suites at their scheduled stages.
+Deliver complete code: no TODOs, stubs or mocks. No AI attribution in commits. Before the user must understand or confirm a plan, report, comparison or decision, open it with `show_doc` (Markdown page per `presenting.md`, or the document they edit). Describe changes; don't open diffs.
