@@ -46,6 +46,7 @@ process.env.PI_CODING_AGENT_DIR = agentDir;
 process.on("exit", () => rmSync(agentDir, { recursive: true, force: true }));
 const marker = join(agentDir, ".weihung-agent-root.json");
 for (const state of [undefined, "{broken", { profile: "default" }, { profile: "default", browser: "ego-lite" },
+                     { profile: "default", browser: "ego-lite", keep_playwriter_cli: true, playwriter_preinstalled: false },
                      { profile: "unattended", browser: "playwriter" }, { profile: "default", browser: "unknown" }]) {
   if (state) writeFileSync(marker, typeof state === "string" ? state : JSON.stringify(state));
   const events = [];

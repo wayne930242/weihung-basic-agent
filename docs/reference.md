@@ -64,9 +64,17 @@ The unattended profile never starts the relay.
 
 Basic filters the inactive browser skills out of pi's skill list without editing the files.
 The ego lite setup also hides `browser-tools` from the pi-skills clone.
-Switching to ego lite or uninstalling Basic removes the Playwriter CLI only if Basic installed it.
-`--skip-external` defers CLI changes until the next install with external tools enabled.
 Neither setup imports browser data or changes browser permissions.
+
+By default, switching to ego lite removes the Playwriter CLI if Basic installed it.
+If active sessions still need the CLI, run `bash scripts/install.sh --browser ego-lite --keep-playwriter-cli` instead.
+Basic records `keep_playwriter_cli` separately from `playwriter_preinstalled`, so reinstalls and automatic updates leave the existing CLI and its ownership unchanged.
+Basic neither installs a missing CLI nor starts the relay under ego lite.
+
+When those sessions finish, run `bash scripts/install.sh --release-playwriter-cli` to stay on ego lite and remove only a CLI that Basic installed.
+Alternatively, `--browser playwriter` clears the hold and resumes the pinned CLI install on the default profile.
+`--skip-external` saves the choice and defers CLI changes until the next install with external tools enabled.
+Uninstalling Basic still removes a retained CLI only if Basic installed it.
 
 [ego-setup]: https://egolite.ai/document/en/docs/custom-agent-harness
 [ego-skill]: https://github.com/citrolabs/ego-lite/blob/2240a0a7920fd185bbd79394d5c7a804c9892349/skills/ego-browser/SKILL.md

@@ -71,7 +71,8 @@ class BrowserTests(unittest.TestCase):
         ego = {"ego-browser"}
         self.assertTrue(legacy | ego <= self.discovered())
         for flags, expected in [((), ego), (("--browser", "playwriter"), legacy), ((), legacy),
-                                (("--browser", "ego-lite", "--with-orca"), ego), ((), ego)]:
+                                (("--browser", "ego-lite", "--keep-playwriter-cli", "--with-orca"), ego), ((), ego),
+                                (("--browser", "playwriter"), legacy), (("--browser", "ego-lite"), ego)]:
             with self.subTest(flags=flags, expected=expected):
                 self.install(*flags)
                 actual = self.discovered()
@@ -104,6 +105,22 @@ class BrowserTests(unittest.TestCase):
         self.assertIn("ws01 staging", text)
         self.install("--profile", "default")
         self.assertIn("playwriter session new", self.guidance())
+
+    def test_cli_retention_conflicts_fail_before_installing_links(self) -> None:
+        for args in [("--keep-playwriter-cli", "--release-playwriter-cli"),
+                     ("--browser", "playwriter", "--keep-playwriter-cli"),
+                     ("--browser", "playwriter", "--release-playwriter-cli")]:
+            with self.subTest(args=args):
+                result = run_script("install.sh", self.home, "--skip-external", *args, check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("playwriter-cli", result.stderr)
+                self.assertFalse((self.home / ".agents").exists())
+        self.install("--browser", "playwriter")
+        before = self.marker.read_bytes()
+        result = run_script("install.sh", self.home, "--skip-external", "--keep-playwriter-cli", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ego-lite", result.stderr)
+        self.assertEqual(self.marker.read_bytes(), before)
 
     def test_invalid_selection_fails_before_installing_links(self) -> None:
         for args in [("--browser",), ("--browser", "anything"), ("--browser", "ego-lite", "--browser", "playwriter")]:

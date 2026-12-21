@@ -45,8 +45,8 @@ STEPS = (
 
 
 def install(home: Path, skip_external: bool, force: bool, profile: str | None = None,
-            *, browser_choice: str | None = None, claude_rules: bool | None = None,
-            herdr_enabled: bool | None = None, with_orca: bool = False,
+            *, browser_choice: str | None = None, keep_playwriter_cli: bool | None = None,
+            claude_rules: bool | None = None, herdr_enabled: bool | None = None, with_orca: bool = False,
             models_file: Path | None = None, no_models_file: bool = False) -> None:
     marker = home / MARKER
     state = read_json(marker)
@@ -56,7 +56,7 @@ def install(home: Path, skip_external: bool, force: bool, profile: str | None = 
     ctx = Context(home, state, skip_external, force, first_install=not marker.exists(), profile=profile,
                   model_source=source, with_orca=with_orca and not unattended.is_unattended(profile))
     ctx.state["profile"] = profile
-    ctx.state["browser"] = browser.selected(state, browser_choice)
+    browser.configure(state, browser_choice, keep_playwriter_cli)
     if herdr_enabled is not None:
         ctx.state["herdr_enabled"] = herdr_enabled
     # The claude-rules extension installs by default; --no-claude-rules records the opt-out, and a run without either flag keeps the recorded choice.

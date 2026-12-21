@@ -18,6 +18,11 @@ def main() -> None:
     parser.add_argument("--no-overlay", action="store_true", help="install without the overlay the last install recorded")
     parser.add_argument("--profile", choices=unattended.PROFILES, help="install profile; a run without it keeps the recorded one")
     parser.add_argument("--browser", choices=browser.CHOICES, action="append", help="browser for this and later installs (default: ego-lite)")
+    retention = parser.add_mutually_exclusive_group()
+    retention.add_argument("--keep-playwriter-cli", action="store_true", default=None,
+                           help="leave the existing Playwriter CLI untouched on this and later ego lite installs")
+    retention.add_argument("--release-playwriter-cli", dest="keep_playwriter_cli", action="store_false",
+                           help="resume removing the Basic-installed Playwriter CLI under ego lite")
     herdr = parser.add_mutually_exclusive_group()
     herdr.add_argument("--no-herdr", dest="herdr_enabled", action="store_false", default=None,
                        help="skip Herdr integration and plugins on this and later installs")
@@ -32,8 +37,8 @@ def main() -> None:
     models.add_argument("--models-file", type=Path, metavar="PATH", help="host models file; a run without it keeps the recorded path")
     models.add_argument("--no-models-file", action="store_true", help="clear the recorded models file and use the profile's shared models")
     args = parser.parse_args()
-    if args.browser and args.action not in ("install", "install-preflight"):
-        parser.error("--browser is an install option")
+    if (args.browser or args.keep_playwriter_cli is not None) and args.action not in ("install", "install-preflight"):
+        parser.error("--browser, --keep-playwriter-cli and --release-playwriter-cli are install options")
     if args.browser and len(set(args.browser)) > 1:
         parser.error("conflicting --browser choices")
     choice = args.browser[0] if args.browser else None
@@ -67,11 +72,11 @@ def main() -> None:
     try:
         if args.action == "install-preflight":
             state = read_json(home / MARKER)
-            browser.selected(state, choice)
+            browser.configure(state, choice, args.keep_playwriter_cli)
             configs.load_models(state, args.models_file, args.no_models_file, args.profile)
         elif args.action == "install":
             steps.install(home, args.skip_external, args.force, args.profile, browser_choice=choice,
-                          claude_rules=args.claude_rules, with_orca=args.with_orca,
+                          keep_playwriter_cli=args.keep_playwriter_cli, claude_rules=args.claude_rules, with_orca=args.with_orca,
                           herdr_enabled=args.herdr_enabled, models_file=args.models_file, no_models_file=args.no_models_file)
         elif args.action == "uninstall-preflight":
             steps.uninstall_preflight(home, args.skip_external)

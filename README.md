@@ -24,6 +24,8 @@ Run `/login` for the providers you use.
   Install the app separately and finish onboarding so pi can find its `ego-browser` skill.
   `--browser playwriter` selects the previous setup; `--browser ego-lite` switches back.
   Both install profiles remember the choice.
+  If active sessions still need the Playwriter CLI, switch with `--browser ego-lite --keep-playwriter-cli`.
+  Reinstalls and automatic updates leave the CLI alone until `--release-playwriter-cli` or `--browser playwriter`.
 - `--skip-external` writes configuration only: no npm, pi package, Herdr, or network installs.
 - `--home PATH` installs into another home directory, for a throwaway smoke test.
 - `--no-herdr` skips Herdr setup and leaves existing integrations and plugins in place.

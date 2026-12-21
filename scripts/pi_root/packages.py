@@ -262,6 +262,8 @@ def install_global_clis(ctx: Context) -> None:
     for spec, preinstalled in GLOBAL_CLIS:
         name = npm_name(spec)
         if spec == PLAYWRITER and browser.selected(ctx.state) != browser.PLAYWRITER:
+            if ctx.state.get("keep_playwriter_cli"):
+                continue
             # A legacy install or a --skip-external switch can leave the CLI behind.
             if preinstalled in ctx.state:
                 if ctx.state[preinstalled] is False:

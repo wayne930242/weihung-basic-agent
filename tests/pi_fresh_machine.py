@@ -51,6 +51,9 @@ with tempfile.TemporaryDirectory(prefix="pi-fresh-machine-") as temporary:
     bin_dir = base / "bin"
     calls = base / "pi-calls.log"
     npm_calls = base / "npm-calls.log"
+    cli = bin_dir / "playwriter"
+    invoked = base / "playwriter-invoked"
+    write(cli, f"#!/bin/sh\ntouch '{invoked}'\nexit 1\n", True)
     fixture = base / "team-toon-tack"
     write(fixture / "skills/managing-linear-tasks/SKILL.md", "---\nname: managing-linear-tasks\ndescription: Test skill\n---\n")
     write(fixture / "commands/ttt-status.md", "# ttt status\n")
@@ -221,6 +224,10 @@ esac
     # A user-owned Playwriter is neither reinstalled nor removed by the ego route.
     marker.write_text(json.dumps({**json.loads(marker.read_text()), "playwriter_preinstalled": True}))
     before_npm = npm_calls.read_bytes()
+    run("install.sh", home, bare, "--keep-playwriter-cli")
+    run("install.sh", home, bare)
+    assert json.loads(marker.read_text())["playwriter_preinstalled"] is True
+    run("install.sh", home, bare, "--release-playwriter-cli")
     run("install.sh", home, bare)
     state = json.loads(marker.read_text())
     assert state["overlay"] == str(overlay.resolve()) and state["integration_installed"] is False
@@ -279,4 +286,40 @@ esac
         assert expected in result.stderr and "no guard" in result.stderr, result.stderr
         assert len(npx_calls.read_text().splitlines()) == logged, npx_calls.read_text()
         run("uninstall.sh", home, env)
+
+    # Keep the active CLI through a switch, scheduled bare installs and profile changes.
+    run("install.sh", home, env, "--browser", "playwriter")
+    before_cli = cli.read_bytes()
+    before_npm = npm_calls.stat().st_size
+
+    def playwriter_calls() -> list[str]:
+        return [line for line in npm_calls.read_bytes()[before_npm:].decode().splitlines() if "playwriter" in line]
+
+    for args in [("--browser", "ego-lite", "--keep-playwriter-cli"), (), ("--profile", "unattended"),
+                 ("--profile", "default", "--browser", "ego-lite"), ()]:
+        # pi-pins.py uses the bare command for both update and rollback.
+        subprocess.run(["bash", str(ROOT / "scripts/install.sh"), *args], env=bare, check=True, capture_output=True)
+        state = json.loads(marker.read_text())
+        assert state["browser"] == "ego-lite" and state["keep_playwriter_cli"] is True
+        assert state["playwriter_preinstalled"] is False
+        assert "playwriter" not in (agent / "AGENTS.md").read_text().lower()
+        assert not playwriter_calls() and cli.read_bytes() == before_cli and not invoked.exists()
+    # Legacy selection resumes the pin without reclassifying the managed CLI as user-owned.
+    run("install.sh", home, env, "--browser", "playwriter")
+    state = json.loads(marker.read_text())
+    assert state["browser"] == "playwriter" and "keep_playwriter_cli" not in state
+    assert state["playwriter_preinstalled"] is False
+    assert playwriter_calls() == ["install -g playwriter@0.16.0"]
+    # A pre-selector marker can also opt in during a configuration-only upgrade.
+    del state["browser"]
+    marker.write_text(json.dumps(state))
+    before_npm = npm_calls.stat().st_size
+    run("install.sh", home, env, "--browser", "ego-lite", "--keep-playwriter-cli", "--skip-external")
+    run("install.sh", home, env)
+    assert not playwriter_calls()
+    run("install.sh", home, env, "--release-playwriter-cli")
+    run("install.sh", home, env)
+    state = json.loads(marker.read_text())
+    assert "keep_playwriter_cli" not in state and "playwriter_preinstalled" not in state
+    assert playwriter_calls() == ["uninstall -g playwriter"] and not invoked.exists()
     print("pi fresh machine: pass")

@@ -25,7 +25,8 @@ BACKUP_ROOT=""
 usage() {
   cat <<'EOF'
 Usage: bash scripts/install.sh [--home PATH] [--force] [--skip-external] [--overlay PATH | --no-overlay] [--profile default|unattended]
-                               [--browser ego-lite|playwriter] [--with-herdr | --no-herdr] [--with-orca]
+                               [--browser ego-lite|playwriter] [--keep-playwriter-cli | --release-playwriter-cli]
+                               [--with-herdr | --no-herdr] [--with-orca]
                                [--claude-rules | --no-claude-rules]
                                [--models-file PATH | --no-models-file]
 
@@ -50,6 +51,9 @@ or network installers.
 --browser ego-lite (default, including upgrades) uses the app's ego-browser
 skill. Install ego lite and finish onboarding separately. --browser playwriter
 selects the previous browser setup. Both profiles remember your choice.
+With ego lite, --keep-playwriter-cli leaves the existing CLI untouched on
+this and later installs. --release-playwriter-cli removes it only if Basic
+installed it. Selecting Playwriter again resumes normal CLI management.
 
 --no-herdr skips the Herdr CLI, leaving any existing integration and plugins
 in place. Basic remembers this choice until --with-herdr restores the default
@@ -238,7 +242,7 @@ while [[ $# -gt 0 ]]; do
       SKIP_EXTERNAL=1
       shift
       ;;
-    --with-herdr|--no-herdr)
+    --with-herdr|--no-herdr|--keep-playwriter-cli|--release-playwriter-cli)
       PREFLIGHT_ARGS+=("$1")
       shift
       ;;
