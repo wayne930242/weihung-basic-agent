@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from . import external, resources, unattended
+from . import browser, external, resources, unattended
 from .context import Context, State
 from .jsonfile import read_json, write_json
 from .paths import (
@@ -251,11 +251,33 @@ def plan(ctx: Context) -> None:
     state.setdefault("integration_installed", not ctx.first_install)
 
 
-# Global npm CLIs the default profile installs, each with the state key that records whether the user had it before install.
+# Each desktop CLI records whether it was present before Basic installed it.
 GLOBAL_CLIS = ((PLAYWRITER, "playwriter_preinstalled"), (AGENT_DESKTOP, "agent_desktop_preinstalled"))
 # npm 12 runs no install script unless allowScripts covers it; agent-desktop's postinstall links its native binary, without
 # which the CLI only prints how to allow it.
 SCRIPTED_CLIS = ("agent-desktop",)
+
+
+def install_global_clis(ctx: Context) -> None:
+    for spec, preinstalled in GLOBAL_CLIS:
+        name = npm_name(spec)
+        if spec == PLAYWRITER and browser.selected(ctx.state) != browser.PLAYWRITER:
+            # A legacy install or a --skip-external switch can leave the CLI behind.
+            if preinstalled in ctx.state:
+                if ctx.state[preinstalled] is False:
+                    external.run(["npm", "uninstall", "-g", name], ctx.home)
+                del ctx.state[preinstalled]
+                ctx.save()
+            continue
+        if unattended.is_unattended(ctx.profile):
+            continue
+        if preinstalled not in ctx.state:
+            listed = subprocess.run(["npm", "ls", "-g", "--depth=0", name], capture_output=True, check=False,
+                                    env=external.environment(ctx.home))
+            ctx.state[preinstalled] = listed.returncode == 0
+            ctx.save()
+        allow = [f"--allow-scripts={name}"] if name in SCRIPTED_CLIS else []
+        external.run(["npm", "install", "-g", spec, *allow], ctx.home)
 
 
 # herdr web ui was the remote control until it was retired; an install that added the plugin removes it once.
@@ -354,15 +376,7 @@ def apply(ctx: Context) -> None:
         if herdr_enabled:
             external.require("herdr", "install Herdr first or pass --no-herdr to skip its integration and plugins")
         external.run(["npm", "install", "-g", "@earendil-works/pi-coding-agent@latest"], home)
-        if not headless:
-            for spec, preinstalled in GLOBAL_CLIS:
-                if preinstalled not in state:
-                    listed = subprocess.run(["npm", "ls", "-g", "--depth=0", npm_name(spec)], capture_output=True, check=False)
-                    state[preinstalled] = listed.returncode == 0
-                    ctx.save()
-                name = npm_name(spec)
-                allow = [f"--allow-scripts={name}"] if name in SCRIPTED_CLIS else []
-                external.run(["npm", "install", "-g", spec, *allow], home)
+        install_global_clis(ctx)
         if herdr_enabled:
             external.run(["herdr", "integration", "install", "pi"], home)
             state["integration_installed"] = True
@@ -468,7 +482,7 @@ def restore(ctx: Context) -> None:
                 external.run(["herdr", "plugin", "uninstall", plugin_id], home)
         # A CLI the user had before install stays; one install added goes.
         for spec, preinstalled in GLOBAL_CLIS:
-            if not state.get(preinstalled, True):
+            if state.get(preinstalled) is False:
                 external.run(["npm", "uninstall", "-g", npm_name(spec)], home)
         # A compaction entry may still point to a managed checkout or be a seed from an interrupted restore.
         for identity, value in prior.items():

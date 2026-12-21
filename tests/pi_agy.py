@@ -311,7 +311,9 @@ AGY_SERVERS = {
 
 
 AGY_RULE_TOKENS = {
-    "&", ".claude/skills/", ".gitignore", "AGENTS.md", "CLAUDE.md", "agent-browser --session <name> close", "agent-train/*",
+    "&", ".claude/skills/", ".gitignore", "AGENTS.md", "CLAUDE.md", "agent-train/*", "ego-browser skill",
+    "~/.agents/skills/ego-browser/SKILL.md", "command -v ego-browser", "[ego-browser:skill] end of guide",
+    "ego-browser nodejs", "taskSpace", "task.finish({ keep: [] })", "task.handOff()", "takeOverTaskSpace",
     "ast-grep", "browser.md", "clean-architecture.md", "codebase-memory-mcp", "codesign", "dependencies.md", "deployment.md",
     "docker pull", "git check-ignore -v <tracked-file>", "coordinating", "git push --force-with-lease", "go.md",
     "markdown.md", "nohup", "orders-integrator", "presenting.md", "python.md", "rules/", "security", "session-rotation.md",

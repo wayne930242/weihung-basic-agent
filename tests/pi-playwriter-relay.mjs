@@ -1,8 +1,8 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import playwriterRelay, { ensureRelay, RELAY_URL, unattendedProfile } from "../pi/extensions/playwriter-relay.ts";
+import playwriterRelay, { ensureRelay, RELAY_URL } from "../pi/extensions/playwriter-relay.ts";
 
 const json = (body) => ({ ok: true, json: async () => body });
 const local = { extensions: [{ stableKey: "install:Chrome:abc" }] };
@@ -41,6 +41,18 @@ assert.match(await ensureRelay(run.deps, 3, 0), /extension is not connected/, "a
 run = fake({ initiallyUp: true, status: remoteOnly });
 assert.match(await ensureRelay(run.deps, 3, 0), /extension is not connected/, "a remote-control tunnel is not the local extension");
 
+const agentDir = mkdtempSync(join(tmpdir(), "relay-profile-"));
+process.env.PI_CODING_AGENT_DIR = agentDir;
+process.on("exit", () => rmSync(agentDir, { recursive: true, force: true }));
+const marker = join(agentDir, ".weihung-agent-root.json");
+for (const state of [undefined, "{broken", { profile: "default" }, { profile: "default", browser: "ego-lite" },
+                     { profile: "unattended", browser: "playwriter" }, { profile: "default", browser: "unknown" }]) {
+  if (state) writeFileSync(marker, typeof state === "string" ? state : JSON.stringify(state));
+  const events = [];
+  playwriterRelay({ on(event) { events.push(event); } }, fake().deps);
+  assert.deepEqual(events, [], `no relay hooks for ${JSON.stringify(state)}`);
+}
+writeFileSync(marker, JSON.stringify({ profile: "default", browser: "playwriter" }));
 const handlers = new Map();
 let release;
 const gate = new Promise((resolve) => { release = resolve; });
@@ -89,13 +101,5 @@ await new Promise((resolve) => setTimeout(resolve, 20));
 process.off("unhandledRejection", onSurfaced);
 assert.equal(surfaced.length, 1, "a non-stale notify error is not swallowed");
 assert.match(String(surfaced[0]), /notify broke/);
-
-// The unattended install profile records itself in the marker; the relay then stays off.
-const agentDir = mkdtempSync(join(tmpdir(), "relay-profile-"));
-assert.equal(unattendedProfile(agentDir), false, "no marker means the default profile");
-writeFileSync(join(agentDir, ".weihung-agent-root.json"), JSON.stringify({ profile: "default" }));
-assert.equal(unattendedProfile(agentDir), false);
-writeFileSync(join(agentDir, ".weihung-agent-root.json"), JSON.stringify({ profile: "unattended" }));
-assert.equal(unattendedProfile(agentDir), true);
 
 console.log("pi playwriter relay: pass");

@@ -19,12 +19,13 @@ Straw Boss needs one of these environments to launch subagents.
 With `--no-herdr` alone, pi also runs in a plain terminal without subagent dispatch.
 Run `/login` for OpenAI Codex.
 Claude models need no pi login; the bridge uses Claude Code's.
-For browser work in your own Chrome, install the [Playwriter extension](https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe); clicking its icon on a tab hands that tab to agents, and clicking again takes it back.
+For [browser work](#browser), install ego lite on the host where pi runs browser commands.
 
 An overlay (`--overlay PATH`) layers a second checkout over this one: its skills and flow templates are linked beside ours, its `pi/AGENTS.append.md` is appended to the generated `~/.pi/agent/AGENTS.md`, the `providers` of its `pi/models.json` are merged into `~/.pi/agent/models.json` (uninstall, or dropping a provider, puts back what it replaced), and its `overlay.json` may declare optional plugins, each a pi package in a checkout that may be absent (the plugin's `variable` environment variable overrides its default path). `overlay.json` looks like `{"plugins": {"alpha": {"name": "alpha", "variable": "PI_ALPHA_ROOT", "path": "../alpha"}}}`, with `path` relative to the overlay. The install records the overlay in the marker, so a later install or uninstall without `--overlay` (the daily `pi-pins.py auto` runs this repository's installer bare) keeps it, and uninstall removes the overlay's links and plugins even when its checkout is gone; `--no-overlay` installs without it.
 
 Installer options:
 
+- `--browser ego-lite|playwriter` selects the [browser setup](#browser) independently of `--profile`.
 - `--home PATH` installs into another home directory, for example a throwaway smoke test.
 - `--skip-external` writes configuration only: no npm, pi package, Herdr, or network installs.
 - `--no-herdr` skips the Herdr CLI and leaves existing integrations and plugins in place.
@@ -42,6 +43,35 @@ If Basic previously installed the pi integration or Herdr plugins, keep `herdr` 
 If uninstall needs `herdr` and cannot find it, it stops before changing any files, links, or packages.
 Put `herdr` back on `PATH` and rerun `bash scripts/uninstall.sh` with the same options.
 Plugins that predated Basic stay, as do the pi binary and its logins.
+
+### Browser
+
+New installs and upgrades without a saved browser use ego lite.
+Run `bash scripts/install.sh --browser playwriter` to keep the previous setup or `bash scripts/install.sh --browser ego-lite` to switch back.
+The marker records `browser`, so an install without the flag keeps the choice, including during automatic updates.
+
+Follow the [ego lite setup guide][ego-setup] and restart pi after onboarding.
+The app supplies the CLI and the [shared skill][ego-skill] under `~/.agents/skills/ego-browser/`.
+From the session that will run the task, check `command -v ego-browser`, read the skill and run `ego-browser skill` for the installed version's guide.
+Check the connection by reading the title of `https://example.com` in a new [Space][ego-space] before opening a signed-in site.
+A Space separates pages but can share account state.
+A remote worker needs an approved bridge to the browser host or its own compatible installation.
+
+With `--browser playwriter`, desktop sessions use the [Playwriter extension][playwriter-extension] for Chrome and end-to-end tests.
+Click its icon to share a tab and click again to revoke access.
+Session-free checks use a separately installed `agent-browser`; on an unattended machine this is the only browser in that setup.
+The unattended profile never starts the relay.
+
+Basic filters the inactive browser skills out of pi's skill list without editing the files.
+The ego lite setup also hides `browser-tools` from the pi-skills clone.
+Switching to ego lite or uninstalling Basic removes the Playwriter CLI only if Basic installed it.
+`--skip-external` defers CLI changes until the next install with external tools enabled.
+Neither setup imports browser data or changes browser permissions.
+
+[ego-setup]: https://egolite.ai/document/en/docs/custom-agent-harness
+[ego-skill]: https://github.com/citrolabs/ego-lite/blob/2240a0a7920fd185bbd79394d5c7a804c9892349/skills/ego-browser/SKILL.md
+[ego-space]: https://egolite.ai/document/en/docs/space
+[playwriter-extension]: https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe
 
 ### SB Net for Orca
 
@@ -68,7 +98,7 @@ Orca manages the plugin and its approvals; uninstalling Basic leaves them in Orc
 
 - installs or upgrades pi (`npm install -g @earendil-works/pi-coding-agent`);
 - when Herdr is enabled, installs the pinned Straw Boss plugins and runs `herdr integration install pi` to report each pi session's state to Herdr;
-- installs the pinned [Playwriter](https://github.com/remorses/playwriter) CLI (`npm install -g playwriter@0.16.0`), which drives the user's own Chrome through the Playwriter extension; uninstall removes it only when this install added it;
+- installs the pinned [Playwriter](https://github.com/remorses/playwriter) CLI (`npm install -g playwriter@0.16.0`) only on the default profile with Playwriter selected;
 - installs the pinned [agent-desktop](https://github.com/vercel-labs/agent-desktop) CLI (`npm install -g agent-desktop@1.4.1 --allow-scripts=agent-desktop`: npm 12 blocks install scripts by default, and its postinstall links the native binary), which operates desktop apps through the accessibility tree, headless by default (no pointer move, no focus change); `skills/agent-desktop` points agents at the guides the binary carries (`agent-desktop skills get desktop`). On macOS it needs Accessibility (and Screen Recording for screenshots) for the app that launches it, such as the terminal; `agent-desktop permissions` shows the state. Uninstall removes it only when this install added it. It replaced `@injaneity/pi-computer-use`: install retires that package and gives back the `headless` key an earlier install set in `~/.pi/agent/extensions/pi-computer-use.json`; its helper app `~/Applications/pi-computer-use.app` stays until you delete it;
 - installs the pi packages below, anchorloop, and this repository as a local pi package.
   The installer sets `npm_config_allow_git=all` for `pi` installs and removals unless the caller set it, so npm 12 can rebuild older package trees with Git dependencies;
@@ -143,7 +173,8 @@ Straw Boss sets `defer` for the matching session until it can deliver any waitin
 - [idle-compaction.ts](../pi/extensions/idle-compaction.ts) checks the active model’s [idle threshold](#automatic-compaction) when a session starts, a run settles, or the model changes.
   It compacts only when the session is idle, no messages are queued, and the token count exceeds the threshold.
 - [last-reply.ts](pi/extensions/last-reply.ts): shows `last reply MM/DD HH:MM` (local time) in the footer when a run settles, so an idle session tells how long ago the agent last answered; a resumed session takes it from the last assistant message.
-- [playwriter-relay.ts](pi/extensions/playwriter-relay.ts): at session start, starts the Playwriter relay on `127.0.0.1:19988` when it is down and warns when the Chrome extension is not connected, without delaying the session.
+- [playwriter-relay.ts](../pi/extensions/playwriter-relay.ts) runs only when the marker selects the default profile and Playwriter.
+  At session start it checks the relay on `127.0.0.1:19988`, starts it if needed and warns if the Chrome extension is disconnected.
 - [quota-resume.ts](pi/extensions/quota-resume.ts): a session that hits a Claude quota limit stays open for resets up to eight days away and continues two minutes after the reset.
   The provider’s reset timestamp takes precedence; otherwise the extension reads the five-hour reset clock or the weekly reset date and time from the error message, using the weekly reset’s time zone when valid and local time otherwise.
   Without a parseable reset it retries every 30 minutes.
@@ -221,7 +252,8 @@ Other keys in these files stay as the user wrote them.
 
 ## Instructions and rules
 
-`~/.pi/agent/AGENTS.md` is generated, not linked: edit [pi/AGENTS.md.in](pi/AGENTS.md.in) and re-run the installer. It covers language, work routing through skills, dispatch in Herdr, code discovery through LSP, ast-grep, and codebase-memory, and verification. It names the pi-straw-boss roles but no model: models live in pi and `~/.pi/agent/herdr-agents/config.json`.
+The installer generates `~/.pi/agent/AGENTS.md` from the profile template, the selected browser instructions and any Orca or overlay additions.
+Edit [pi/AGENTS.md.in](../pi/AGENTS.md.in) for the default profile and rerun the installer. It covers language, work routing through skills, dispatch in Herdr, code discovery through LSP, ast-grep, and codebase-memory, and verification. It names the pi-straw-boss roles but no model: models live in pi and `~/.pi/agent/herdr-agents/config.json`.
 
 The files in [rules/](rules/) (deployment, dependencies, clean architecture, UI design, browser automation, presenting, Mac system dialogs, session rotation, and Go, Python, shell, TypeScript, and Markdown conventions) are not loaded into every session. The instructions list each file with the work it covers, and pi reads the matching file from `~/.pi/agent/rules/` before that work. A new rule file needs its entry in that list.
 

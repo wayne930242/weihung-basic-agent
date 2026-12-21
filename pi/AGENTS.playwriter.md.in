@@ -1,0 +1,13 @@
+## Browser
+
+- For session-free UI checks or checks that bypass authentication, use headless `agent-browser` and close your daemon with `agent-browser --session <name> close`.
+- For full end-to-end tests or the user's existing Chrome session, use Playwriter.
+  Read `playwriter skill` once per session and use installed `playwriter`, never `npx playwriter@latest`: version mismatches restart the relay.
+- Pi starts the relay at `127.0.0.1:19988`.
+  If disconnected, ask the user to open Chrome or reload the extension; never relaunch Chrome or use `--remote-debugging-port`.
+- Run `playwriter session new --tab-group <task> --tab-group-color <color>` per task and pass `-s <id>` throughout.
+  Open `state.page = await context.newPage()` separately before navigation or pass `--timeout 30000`.
+  Keep your pages in `state`; `context.pages()` also lists tabs shared via the extension icon.
+  Act on a shared tab only when asked; never navigate, type into, or close the user's other tabs.
+- Close your pages, then run `playwriter session delete <id>`.
+  Relay restarts reset IDs but leave tabs open; close yours by URL.

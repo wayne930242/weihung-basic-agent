@@ -29,7 +29,7 @@ Silence, idle reminders, offline status and denial never grant permission.
 
 Before app work outside the session directory, read its `AGENTS.md` (else `CLAUDE.md`), check `.claude/skills/`, and follow applicable language, Git, deployment and UI rules in its `rules/`.
 
-Start processes that outlive the command (servers, watchers) with `MonitorCreate`, never bash `&` or `nohup`. Record PID and port; finish with `MonitorStop` and check both for leftovers. Close your own browser daemon sessions with `agent-browser --session <name> close`. CLI polls or watches wait at least 60 seconds between calls (faster vercel polling leaked launchservicesd ports).
+Start processes that outlive the command (servers, watchers) with `MonitorCreate`, never bash `&` or `nohup`. Record PID and port; finish with `MonitorStop` and check both for leftovers. CLI polls or watches wait at least 60 seconds between calls (faster vercel polling leaked launchservicesd ports).
 
 ## Git safety
 

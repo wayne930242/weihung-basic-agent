@@ -4,7 +4,7 @@ import argparse
 import os
 from pathlib import Path
 
-from . import configs, steps, unattended
+from . import browser, configs, steps, unattended
 from .jsonfile import read_json
 from .paths import MARKER, OVERLAY_VARIABLE, saved_overlay, saved_profile
 
@@ -17,6 +17,7 @@ def main() -> None:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--no-overlay", action="store_true", help="install without the overlay the last install recorded")
     parser.add_argument("--profile", choices=unattended.PROFILES, help="install profile; a run without it keeps the recorded one")
+    parser.add_argument("--browser", choices=browser.CHOICES, action="append", help="browser for this and later installs (default: ego-lite)")
     herdr = parser.add_mutually_exclusive_group()
     herdr.add_argument("--no-herdr", dest="herdr_enabled", action="store_false", default=None,
                        help="skip Herdr integration and plugins on this and later installs")
@@ -31,6 +32,11 @@ def main() -> None:
     models.add_argument("--models-file", type=Path, metavar="PATH", help="host models file; a run without it keeps the recorded path")
     models.add_argument("--no-models-file", action="store_true", help="clear the recorded models file and use the profile's shared models")
     args = parser.parse_args()
+    if args.browser and args.action not in ("install", "install-preflight"):
+        parser.error("--browser is an install option")
+    if args.browser and len(set(args.browser)) > 1:
+        parser.error("conflicting --browser choices")
+    choice = args.browser[0] if args.browser else None
     if (args.models_file or args.no_models_file) and args.action not in ("install", "install-preflight"):
         parser.error("--models-file and --no-models-file are install options")
     if args.herdr_enabled is not None and args.action not in ("install", "install-preflight"):
@@ -60,9 +66,12 @@ def main() -> None:
         os.environ[OVERLAY_VARIABLE] = saved
     try:
         if args.action == "install-preflight":
-            configs.load_models(read_json(home / MARKER), args.models_file, args.no_models_file, args.profile)
+            state = read_json(home / MARKER)
+            browser.selected(state, choice)
+            configs.load_models(state, args.models_file, args.no_models_file, args.profile)
         elif args.action == "install":
-            steps.install(home, args.skip_external, args.force, args.profile, claude_rules=args.claude_rules, with_orca=args.with_orca,
+            steps.install(home, args.skip_external, args.force, args.profile, browser_choice=choice,
+                          claude_rules=args.claude_rules, with_orca=args.with_orca,
                           herdr_enabled=args.herdr_enabled, models_file=args.models_file, no_models_file=args.no_models_file)
         elif args.action == "uninstall-preflight":
             steps.uninstall_preflight(home, args.skip_external)

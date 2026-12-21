@@ -25,7 +25,8 @@ BACKUP_ROOT=""
 usage() {
   cat <<'EOF'
 Usage: bash scripts/install.sh [--home PATH] [--force] [--skip-external] [--overlay PATH | --no-overlay] [--profile default|unattended]
-                               [--with-herdr | --no-herdr] [--with-orca] [--claude-rules | --no-claude-rules]
+                               [--browser ego-lite|playwriter] [--with-herdr | --no-herdr] [--with-orca]
+                               [--claude-rules | --no-claude-rules]
                                [--models-file PATH | --no-models-file]
 
 Installs this repository's pi setup:
@@ -45,6 +46,10 @@ Installs this repository's pi setup:
 
 Pass --skip-external to install configuration only, without npm, pi, Herdr,
 or network installers.
+
+--browser ego-lite (default, including upgrades) uses the app's ego-browser
+skill. Install ego lite and finish onboarding separately. --browser playwriter
+selects the previous browser setup. Both profiles remember your choice.
 
 --no-herdr skips the Herdr CLI, leaving any existing integration and plugins
 in place. Basic remembers this choice until --with-herdr restores the default
@@ -253,6 +258,11 @@ while [[ $# -gt 0 ]]; do
     --profile)
       [[ $# -ge 2 ]] || fail "--profile requires default or unattended"
       PROFILE="$2"
+      shift 2
+      ;;
+    --browser)
+      [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "--browser requires ego-lite or playwriter"
+      PREFLIGHT_ARGS+=("--browser=$2")
       shift 2
       ;;
     --claude-rules)

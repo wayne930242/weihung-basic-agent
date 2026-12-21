@@ -177,7 +177,8 @@ class StepTests(unittest.TestCase):
             self.assertFalse((home / ".agents/skills/recording-with-obs").exists())
             self.assertTrue((home / ".agents/skills/orchestrate").is_symlink())
             text = (home / ".pi/agent/AGENTS.md").read_text()
-            self.assertEqual(text, (ROOT / "pi/AGENTS.unattended.md.in").read_text().rstrip() + "\n")
+            self.assertEqual(text, (ROOT / "pi/AGENTS.unattended.md.in").read_text().rstrip() + "\n\n" +
+                             (ROOT / "pi/AGENTS.ego-lite.md.in").read_text().rstrip() + "\n")
             self.assertIn("tower_send", text)
             self.assertFalse((home / ".agents/skills/agent-desktop").exists(), "no desktop skill on an unattended computer")
 
@@ -188,7 +189,8 @@ class StepTests(unittest.TestCase):
             run_script("install.sh", home, "--skip-external", "--no-overlay", "--profile", "default")
             self.assertEqual(json.loads(marker.read_text())["profile"], "default")
             self.assertTrue(dropped <= ids(home), "--profile default installs the dropped packages again")
-            self.assertEqual((home / ".pi/agent/AGENTS.md").read_text(), (ROOT / "pi/AGENTS.md.in").read_text().rstrip() + "\n")
+            self.assertEqual((home / ".pi/agent/AGENTS.md").read_text(), (ROOT / "pi/AGENTS.md.in").read_text().rstrip() + "\n\n" +
+                             (ROOT / "pi/AGENTS.ego-lite.md.in").read_text().rstrip() + "\n")
             self.assertTrue((home / ".agents/skills/going-to-sleep").is_symlink())
 
     def test_unattended_uninstall_restores_a_dropped_package_the_user_had(self):

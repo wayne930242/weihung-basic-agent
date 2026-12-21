@@ -20,6 +20,10 @@ With `--no-herdr --with-orca`, start `pi` in an Orca terminal.
 A plain terminal runs pi on its own, but Straw Boss cannot launch subagents there.
 Run `/login` for the providers you use.
 
+- Browser work defaults to [ego lite](docs/reference.md#browser), including on upgrades.
+  Install the app separately and finish onboarding so pi can find its `ego-browser` skill.
+  `--browser playwriter` selects the previous setup; `--browser ego-lite` switches back.
+  Both install profiles remember the choice.
 - `--skip-external` writes configuration only: no npm, pi package, Herdr, or network installs.
 - `--home PATH` installs into another home directory, for a throwaway smoke test.
 - `--no-herdr` skips Herdr setup and leaves existing integrations and plugins in place.
@@ -39,7 +43,7 @@ The installer never overwrites a file you own silently, and it is idempotent: re
 - **Skills** in `skills/`: `orchestrate`, `agent-desktop`, `maintaining-pi-setup`, `publishing-pi-extensions`, `recording-with-obs`, `going-to-sleep`, `briefing-gpt-agents`; plus the pinned [`statechart`](https://github.com/cursor/plugins/tree/main/harness/pstack/claude-code/skills/statechart) skill (TLA+ model checking with TLC; needs Java 11 or later), fetched at a fixed revision.
 - **Rules** in `rules/`: conventions for Git, deployment, dependencies, architecture, UI, Go, Python, shell, TypeScript, and Markdown, plus stream rules that basic's TTSR extension uses to block known command mistakes.
 - **Model routing** for the subagent roles pi-straw-boss ships and hosts in `pi/herdr-agents-models.json` (and `pi/herdr-agents-models.unattended.json` for the unattended profile).
-- **Extensions** in `pi/extensions/`: auto thinking level, idle compaction, quota resume, batch guard, monitor hold, the Playwriter relay, and TTSR.
+- **Extensions** in `pi/extensions/`: auto thinking level, idle compaction, quota resume, batch guard, monitor hold, the optional Playwriter relay, and TTSR.
 - **Instructions**: `pi/AGENTS.md.in` becomes `~/.pi/agent/AGENTS.md`.
 
 ## Layering your own material
@@ -94,7 +98,7 @@ Model routing comes from the install profile unless you pass `--models-file PATH
 
 ## Tests
 
-`tests/pi_orca.py` needs `pi` on `PATH` to check skill discovery offline in a temporary home directory.
+`tests/pi_browser.py` and `tests/pi_orca.py` need `pi` on `PATH` to check skill discovery offline in a temporary home directory.
 
 ```bash
 bash tests/install.sh

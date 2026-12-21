@@ -1,0 +1,16 @@
+## Browser
+
+Use ego lite for browser work, including UI tests.
+Read `~/.agents/skills/ego-browser/SKILL.md` and check `command -v ego-browser` in the task session.
+Run on the browser host or through an approved bridge; report missing setup instead of switching browsers or changing permissions.
+Before each task, after an upgrade or compaction, and when prompted, run `ego-browser skill` and follow that version's guide.
+If `[ego-browser:skill] end of guide` is missing, save the output to a temporary file and read the rest.
+
+- With `ego-browser nodejs`, use one `taskSpace` per task and resume by its numeric ID and page labels.
+  Spaces separate pages, not accounts: verify the account and organization before reading private data or acting.
+- Snapshot, fill or click without keyboard events, then verify the resulting page or record.
+  Leave other tabs alone and stop if the user takes control.
+- For real logins, CAPTCHAs or verification, call `task.handOff()` and stop; resume via `takeOverTaskSpace` only after confirmation, then recheck the page.
+  On an unattended host, report the blocker through the handoff list instead.
+- Finish once with `task.finish({ keep: [] })`, keeping only labels needed for the user's result.
+  Never clear shared browser state for cleanup.

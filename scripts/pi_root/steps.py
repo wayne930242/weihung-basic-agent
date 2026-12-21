@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
-from . import agy, agy_config, configs, instructions, orca_skills, overlay_tools, packages, tower_mode, unattended
+from . import agy, agy_config, browser, configs, instructions, overlay_tools, packages, skill_filters, tower_mode, unattended
 from .context import Context
 from .jsonfile import read_json
 from .paths import MARKER, overlay_root
@@ -20,7 +20,7 @@ class Step(NamedTuple):
 # order of files a fresh install creates. Restoring only reassigns or removes keys, so reverse order leaves it alone.
 STEPS = (
     Step("instructions", instructions.apply, instructions.restore),
-    Step("orca-skills", orca_skills.apply, orca_skills.restore),
+    Step("skill-filters", skill_filters.apply, skill_filters.restore),
     Step("mcp-adapter", configs.apply_mcp, configs.restore_mcp),
     Step("pi-lens", configs.retire_lens, configs.restore_lens),
     Step("open-tui", configs.apply_open_tui, configs.restore_open_tui),
@@ -45,7 +45,8 @@ STEPS = (
 
 
 def install(home: Path, skip_external: bool, force: bool, profile: str | None = None,
-            *, claude_rules: bool | None = None, herdr_enabled: bool | None = None, with_orca: bool = False,
+            *, browser_choice: str | None = None, claude_rules: bool | None = None,
+            herdr_enabled: bool | None = None, with_orca: bool = False,
             models_file: Path | None = None, no_models_file: bool = False) -> None:
     marker = home / MARKER
     state = read_json(marker)
@@ -55,6 +56,7 @@ def install(home: Path, skip_external: bool, force: bool, profile: str | None = 
     ctx = Context(home, state, skip_external, force, first_install=not marker.exists(), profile=profile,
                   model_source=source, with_orca=with_orca and not unattended.is_unattended(profile))
     ctx.state["profile"] = profile
+    ctx.state["browser"] = browser.selected(state, browser_choice)
     if herdr_enabled is not None:
         ctx.state["herdr_enabled"] = herdr_enabled
     # The claude-rules extension installs by default; --no-claude-rules records the opt-out, and a run without either flag keeps the recorded choice.

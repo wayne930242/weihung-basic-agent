@@ -5,14 +5,19 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+from . import browser, unattended
 from .context import Context
 from .paths import ROOT, overlay_root
 from .unattended import instructions_template
 
 
-def instructions(profile: str | None = None, *, with_orca: bool = False) -> str:
-    """The profile's template, optional browser guidance, then the overlay's pi/AGENTS.append.md."""
+def instructions(profile: str | None = None, *, browser_choice: str = browser.EGO, with_orca: bool = False) -> str:
+    """The profile, browser, optional Orca guidance, then the overlay's pi/AGENTS.append.md."""
     text = instructions_template(ROOT, profile).read_text().rstrip() + "\n"
+    if browser_choice == browser.PLAYWRITER and unattended.is_unattended(profile):
+        text += "\n## Browser\n\nUse headless `agent-browser`. Close only your session with `agent-browser --session <name> close`.\n"
+    else:
+        text += "\n" + (ROOT / f"pi/AGENTS.{browser_choice}.md.in").read_text().rstrip() + "\n"
     if with_orca:
         text += "\n" + (ROOT / "pi/AGENTS.orca.md.in").read_text().rstrip() + "\n"
     overlay = overlay_root()
@@ -33,7 +38,7 @@ def apply(ctx: Context) -> None:
     """Write the generated file, backing up a user-owned one only with --force."""
     state = ctx.state
     target = path(ctx.home)
-    content = instructions(ctx.profile, with_orca=ctx.with_orca)
+    content = instructions(ctx.profile, browser_choice=browser.selected(state), with_orca=ctx.with_orca)
     current_hash = hashlib.sha256(target.read_bytes()).hexdigest() if target.exists() else None
     if current_hash and (ctx.first_install or current_hash != state.get("instructions_hash")):
         if not ctx.force:

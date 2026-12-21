@@ -144,13 +144,27 @@ esac
     assert "install npm:pi-loop-monitor" not in calls.read_text(), calls.read_text()
     assert f"install {STRAW_BOSS}" in calls.read_text().splitlines()
     assert STRAW_BOSS in json.loads((agent / "settings.json").read_text())["packages"]
-    assert "install -g playwriter@0.16.0" in npm_calls.read_text().splitlines()
+    assert "playwriter" not in npm_calls.read_text()
+    assert json.loads(marker.read_text())["browser"] == "ego-lite"
+    assert "ego-browser skill" in (home / ".gemini/config/AGENTS.md").read_text()
     assert f"install -g {AGENT_DESKTOP} --allow-scripts=agent-desktop" in npm_calls.read_text().splitlines()
     assert f"all install {STRAW_BOSS}" in allow_git.read_text().splitlines()
     assert npx_calls.read_text().splitlines() == [f"-y {SAFETY_NET} install --agy-cli"], npx_calls.read_text()
     assert (home / ".gemini/config/AGENTS.md").is_file()
     assert "codebase-memory-mcp" in json.loads((home / ".gemini/config/mcp_config.json").read_text())["mcpServers"]
     assert all(line.startswith("all ") for line in allow_git.read_text().splitlines()), allow_git.read_text()
+    # Opt-in owns the CLI. A marker from before the selector migrates to ego, once, even after a config-only run.
+    run("install.sh", home, env, "--browser", "playwriter")
+    assert "playwriter skill" in (home / ".gemini/config/AGENTS.md").read_text()
+    assert "install -g playwriter@0.16.0" in npm_calls.read_text().splitlines()
+    state = json.loads(marker.read_text())
+    assert state.pop("browser") == "playwriter" and state["playwriter_preinstalled"] is False
+    marker.write_text(json.dumps(state))
+    run("install.sh", home, env, "--skip-external")
+    assert "uninstall -g playwriter" not in npm_calls.read_text()
+    run("install.sh", home, env)
+    assert "playwriter_preinstalled" not in json.loads(marker.read_text())
+    assert npm_calls.read_text().splitlines().count("uninstall -g playwriter") == 1
     # Each Herdr plugin is installed at its pinned tag, once: a second install finds them there.
     plugin_installs = [f"plugin install {repo} --ref {ref} --yes" for _, repo, ref in HERDR_PLUGINS]
     assert [line for line in herdr_calls.read_text().splitlines() if line.startswith("plugin ") and line != "plugin list"] == plugin_installs
@@ -169,7 +183,8 @@ esac
     assert npx_calls.read_text().splitlines()[-1] == f"-y {SAFETY_NET} uninstall --agy-cli", npx_calls.read_text()
     assert not (home / ".gemini").exists(), sorted(str(path) for path in (home / ".gemini").rglob("*"))
     assert not any(plugin_id in herdr_plugins.read_text() for plugin_id, _, _ in HERDR_PLUGINS)
-    run("install.sh", home, env)
+    assert npm_calls.read_text().splitlines().count("uninstall -g playwriter") == 1
+    run("install.sh", home, env, "--browser", "playwriter")
 
     plugin = base / "plugins/beta"
     write(plugin / "package.json", "{}")
@@ -179,7 +194,8 @@ esac
     assert str(plugin.resolve()) in json.loads((agent / "settings.json").read_text())["packages"]
     result = run("uninstall.sh", home, env)
     assert f"could not run pi remove for {plugin.resolve()}" in result.stderr, result.stderr
-    assert "uninstall -g playwriter" in npm_calls.read_text().splitlines()
+    assert npm_calls.read_text().splitlines().count("uninstall -g playwriter") == 2
+    assert npm_calls.read_text().splitlines().count("install -g playwriter@0.16.0") == 3
     assert "uninstall -g agent-desktop" in npm_calls.read_text().splitlines()
     assert f"remove {ANCHORLOOP_PACKAGE}" in calls.read_text().splitlines()
     assert f"remove {STRAW_BOSS}" in calls.read_text().splitlines()
@@ -202,17 +218,23 @@ esac
     before = herdr_calls.read_bytes()
     bare = {**env, "WEIHUNG_OVERLAY": ""}
     run("install.sh", home, bare, "--overlay", str(overlay), "--no-herdr")
+    # A user-owned Playwriter is neither reinstalled nor removed by the ego route.
+    marker.write_text(json.dumps({**json.loads(marker.read_text()), "playwriter_preinstalled": True}))
+    before_npm = npm_calls.read_bytes()
     run("install.sh", home, bare)
     state = json.loads(marker.read_text())
     assert state["overlay"] == str(overlay.resolve()) and state["integration_installed"] is False
     assert STRAW_BOSS in json.loads((agent / "settings.json").read_text())["packages"]
     assert json.loads((agent / "herdr-agents/config.json").read_text())["models"]
     run("uninstall.sh", home, bare)
+    assert b"playwriter" not in npm_calls.read_bytes()[len(before_npm):]
     assert herdr_calls.read_bytes() == before
 
     # Unattended still defaults to Herdr. Opting out defers retirement and preserves ownership until uninstall.
     write(herdr_plugins, f"- {STRAW_BOSS_PLUGIN_ID} (Straw Boss) enabled [github:{STRAW_BOSS_PLUGIN[0]}@{STRAW_BOSS_PLUGIN[1]}]\n")
-    run("install.sh", home, env, "--profile", "unattended")
+    before_npm = npm_calls.read_bytes()
+    run("install.sh", home, env, "--profile", "unattended", "--browser", "playwriter")
+    assert b"playwriter" not in npm_calls.read_bytes()[len(before_npm):]
     assert herdr_calls.read_bytes()[len(before):].startswith(b"integration install pi\n")
     state = json.loads(marker.read_text())
     marker.write_text(json.dumps({**state, "herdr_web_ui_preinstalled": False}))
