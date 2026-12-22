@@ -233,8 +233,42 @@ def overlay_model_providers() -> dict:
     return read_json(root / "pi/models.json").get("providers", {}) if root else {}
 
 
+def _provider_entries(provider: dict | None) -> dict[tuple[str, ...], object]:
+    """A provider as managed entries: a top-level key, or one field of one model under `modelOverrides`, so a host's own
+    fields beside the overlay's stay theirs."""
+    entries: dict[tuple[str, ...], object] = {}
+    for key, value in (provider or {}).items():
+        if key == "modelOverrides" and isinstance(value, dict):
+            entries.update({(key, model, field): item for model, fields in value.items() for field, item in fields.items()})
+        else:
+            entries[(key,)] = value
+    return entries
+
+
+def _provider_from(entries: dict[tuple[str, ...], object]) -> dict:
+    provider: dict = {}
+    for entry, value in entries.items():
+        container = provider
+        for key in entry[:-1]:
+            container = container.setdefault(key, {})
+        container[entry[-1]] = deepcopy(value)
+    return provider
+
+
+def _release_provider(providers: dict, name: str, installed: dict, previous: dict | None) -> None:
+    """Take back what install wrote, unless it was edited since, and put back what it replaced."""
+    current, written = _provider_entries(providers.get(name)), _provider_entries(installed)
+    if not current:
+        return
+    kept = {entry: value for entry, value in current.items() if entry not in written or value != written[entry]}
+    if left := {**_provider_entries(previous), **kept}:
+        providers[name] = _provider_from(left)
+    else:
+        providers.pop(name)
+
+
 def apply_overlay_models(ctx: Context) -> None:
-    """Merge the overlay's model providers into ~/.pi/agent/models.json; a provider edited by hand stops the run."""
+    """Merge the overlay's model providers into ~/.pi/agent/models.json; a declared entry edited by hand stops the run."""
     state = ctx.state
     path = ctx.agent_dir / "models.json"
     config = read_json(path)
@@ -243,16 +277,24 @@ def apply_overlay_models(ctx: Context) -> None:
     previous = state.setdefault("previous_model_providers", {})
     desired = overlay_model_providers()
     for name, value in desired.items():
-        current = providers.get(name)
-        if current not in (None, value, installed.get(name)) and not ctx.force:
-            raise ValueError(f"{path} provider `{name}` differs from the overlay's pi/models.json; move the change into "
-                             "the overlay, or rerun with --force to replace it")
-        if name not in installed:
-            previous.setdefault(name, deepcopy(current))
-        providers[name] = deepcopy(value)
-    # A provider the overlay dropped goes back to what it replaced, while it still holds what install wrote.
+        current, wanted, written, replaced = (
+            _provider_entries(source) for source in (providers.get(name), value, installed.get(name), previous.get(name)))
+        for entry, item in wanted.items():
+            if entry in current and current[entry] not in (item, written.get(entry)) and not ctx.force:
+                raise ValueError(f"{path} provider `{name}` `{'.'.join(entry)}` differs from the overlay's pi/models.json; "
+                                 "move the change into the overlay, or rerun with --force to replace it")
+        merged = {**current, **wanted}
+        # An entry the overlay dropped goes back to what it replaced, while it still holds what install wrote.
+        for entry in set(written) - set(wanted):
+            original = {entry: replaced.pop(entry)} if entry in replaced else {}
+            if entry in current and current[entry] == written[entry]:
+                merged.pop(entry)
+                merged.update(original)
+        replaced.update({entry: current[entry] for entry in wanted if entry in current and entry not in written})
+        providers[name] = _provider_from(merged)
+        previous[name] = _provider_from(replaced) or None
     for name in set(installed) - set(desired):
-        restore_value(providers, name, installed[name], previous.pop(name, None))
+        _release_provider(providers, name, installed[name], previous.pop(name, None))
     if providers:
         config["providers"] = providers
     else:
@@ -268,7 +310,7 @@ def restore_overlay_models(ctx: Context) -> None:
     providers = config.get("providers", {})
     previous = state.get("previous_model_providers", {})
     for name, value in state.get("installed_model_providers", {}).items():
-        restore_value(providers, name, value, previous.get(name))
+        _release_provider(providers, name, value, previous.get(name))
     if providers:
         config["providers"] = providers
     else:
