@@ -179,6 +179,8 @@ Straw Boss sets `defer` for the matching session until it can deliver any waitin
 
 [package.json](package.json) registers these extensions:
 
+- [git-optional-locks.ts](../pi/extensions/git-optional-locks.ts) sets `GIT_OPTIONAL_LOCKS=0` for everything pi starts, so the `git status` that the footer runs after each tool call cannot take `index.lock` and fail a commit running at the same time.
+  A value you set yourself is kept.
 - [idle-compaction.ts](../pi/extensions/idle-compaction.ts) checks the active model’s [idle threshold](#automatic-compaction) when a session starts, a run settles, or the model changes.
   It compacts only when the session is idle, no messages are queued, and the token count exceeds the threshold.
 - [last-reply.ts](pi/extensions/last-reply.ts): shows `last reply MM/DD HH:MM` (local time) in the footer when a run settles, so an idle session tells how long ago the agent last answered; a resumed session takes it from the last assistant message.

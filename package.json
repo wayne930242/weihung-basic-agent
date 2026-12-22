@@ -8,6 +8,7 @@
       "./pi/extensions/ask-text-guard.ts",
       "./pi/extensions/astra-compaction.ts",
       "./pi/extensions/batch-guard.ts",
+      "./pi/extensions/git-optional-locks.ts",
       "./pi/extensions/idle-compaction.ts",
       "./pi/extensions/last-reply.ts",
       "./pi/extensions/monitor-hold.ts",
