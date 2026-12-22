@@ -38,7 +38,8 @@ for (const provider of ["openai-codex", "openai"]) {
 }
 
 for (const model of [
-  sol, { ...sol, provider: "openai", contextWindow: 272_000 }, opus, { ...opus, id: "claude-sonnet-5-5" },
+  sol, { ...sol, provider: "openai", contextWindow: 272_000 }, opus,
+  { ...opus, id: "claude-sonnet-5-6" }, { ...opus, id: "claude-sonnet-5-5" },
   { ...astra, provider: "other" }, { ...astra, id: "gpt-6.3-astra-preview" }, undefined,
 ]) {
   const threshold = 300_000;

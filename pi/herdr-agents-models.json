@@ -1,19 +1,19 @@
 {
   "default": "claude-bridge/claude-opus-5-6",
   "agents": {
-    "scout": "claude-bridge/claude-sonnet-5-5",
-    "worker": "claude-bridge/claude-sonnet-5-5",
+    "scout": "claude-bridge/claude-sonnet-5-6",
+    "worker": "claude-bridge/claude-sonnet-5-6",
     "writer": "openai-codex/gpt-6.2-sol",
     "reader": "openai-codex/gpt-6.2-sol",
     "reviewer": "claude-bridge/claude-opus-5-6",
     "adversarial-reviewer": "claude-bridge/claude-opus-5-6",
-    "visual-tester": "claude-bridge/claude-sonnet-5-5",
+    "visual-tester": "claude-bridge/claude-sonnet-5-6",
     "planner": "claude-bridge/claude-opus-5-6",
     "watchdog": "claude-bridge/claude-haiku-5-5"
   },
   "tasks": {
     "coding": [
-      "claude-bridge/claude-sonnet-5-5"
+      "claude-bridge/claude-sonnet-5-6"
     ],
     "complex-coding": [
       "claude-bridge/claude-opus-5-6"
@@ -22,13 +22,13 @@
       "claude-bridge/claude-opus-5-6"
     ],
     "recon": [
-      "claude-bridge/claude-sonnet-5-5"
+      "claude-bridge/claude-sonnet-5-6"
     ],
     "docs": [
       "openai-codex/gpt-6.2-sol"
     ],
     "qa": [
-      "claude-bridge/claude-sonnet-5-5"
+      "claude-bridge/claude-sonnet-5-6"
     ],
     "architecture": [
       "claude-bridge/claude-opus-5-6"

@@ -162,6 +162,7 @@ class CompactionTests(unittest.TestCase):
     expected = {
         opus: {"reserveTokens": 600_000},
         "claude-bridge/claude-opus-5-5": {"reserveTokens": 600_000},
+        "claude-bridge/claude-sonnet-5-6": {"reserveTokens": 600_000},
         "claude-bridge/claude-sonnet-5-5": {"reserveTokens": 600_000},
         astra: {"reserveTokens": 27_200},
         "openai/gpt-6.3-astra": {"reserveTokens": 27_200},
@@ -268,6 +269,33 @@ class HerdrModelsTests(unittest.TestCase):
         self.host_models["agents"]["worker"] = "openai-codex/gpt-6.2-astra"
         self.host_models["tasks"]["coding"] = ["openai-codex/gpt-6.2-astra"]
 
+    def test_managed_sonnet_routes_upgrade_on_both_profiles(self) -> None:
+        old = "claude-bridge/claude-sonnet-5-5"
+        new = "claude-bridge/claude-sonnet-5-6"
+        for profile, suffix in (("default", ""), ("unattended", ".unattended")):
+            with self.subTest(profile=profile):
+                root = self.copy_checkout()
+                home = root.parent / "home"
+                install = str(root / "scripts/install.sh")
+                source = root / f"pi/herdr-agents-models{suffix}.json"
+                current = source.read_text()
+                models = json.loads(current)
+                self.assertNotIn(old, current)
+                worker = new if profile == "default" else "openai-codex/gpt-6.2-sol"
+                self.assertEqual(models["agents"]["worker"], worker)
+                self.assertEqual(models["tasks"]["coding"], [worker])
+                for role in ("scout", "visual-tester"):
+                    self.assertEqual(models["agents"][role], new)
+                for task in ("recon", "qa"):
+                    self.assertEqual(models["tasks"][task], [new])
+                source.write_text(current.replace(new, old))
+                run_script(install, home, "--skip-external", "--no-overlay", "--profile", profile)
+                config = home / ".pi/agent/herdr-agents/config.json"
+                self.assertIn(old, config.read_text())
+                source.write_text(current)
+                run_script(install, home, "--skip-external")
+                self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(models))
+
     def test_models_follow_the_repository_file_and_uninstall_restores_the_previous_value(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -351,11 +379,11 @@ class HerdrModelsTests(unittest.TestCase):
             config = home / ".pi/agent/herdr-agents/config.json"
             source = home / "host models.json"
             fallback = deepcopy(self.host_models)
-            fallback["agents"]["scout"] = ["openai-codex/gpt-6.2-sol", "claude-bridge/claude-sonnet-5-5"]
+            fallback["agents"]["scout"] = ["openai-codex/gpt-6.2-sol", "claude-bridge/claude-sonnet-5-6"]
             source.write_text(json.dumps(fallback))
             run_script("install.sh", home, "--skip-external", "--models-file", str(source))
             written = json.loads(config.read_text())["models"]
-            self.assertEqual(written["agents"]["scout"], "openai-codex/gpt-6.2-sol, claude-bridge/claude-sonnet-5-5")
+            self.assertEqual(written["agents"]["scout"], "openai-codex/gpt-6.2-sol, claude-bridge/claude-sonnet-5-6")
             self.assertEqual(written["agents"]["worker"], self.host_models["agents"]["worker"], "a single ID stays as it is")
             run_script("install.sh", home, "--skip-external")
             self.assertEqual(json.loads(config.read_text())["models"], written, "a rerun does not read the joined list as a hand edit")
