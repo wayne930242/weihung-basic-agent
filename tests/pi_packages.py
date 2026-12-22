@@ -841,7 +841,7 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue((home / ".pi/agent/skills/pi-skills").is_symlink())
                 self.assertTrue((home / ".agents/skills/statechart/SKILL.md").is_file())
                 steps.install(home, skip_external=False, force=False, profile="unattended")
-            self.assertIn("npm:cc-safety-net@2.10.1", removed)
+            self.assertIn("npm:cc-safety-net@2.10.2", removed)
             self.assertNotIn("npm:pi-robot-hand@0.8.1", json.loads(settings.read_text())["packages"])
             self.assert_ttt_without_pi_skills(home)
 
@@ -968,6 +968,28 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("#2", actions[2])
         _, actions = report(module.Fork("x/y", "up/stream", (1,)), pinned, "0", {1: "merged released"})
         self.assertEqual(actions, ["upstream released every carried PR: return to the npm release (see pins.py)"])
+
+    def test_a_fork_pinned_through_its_npm_release_resolves_to_the_release_commit(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pi_pins", Path(__file__).resolve().parents[1] / "scripts/pi-pins.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        fork = module.Fork("x/y", "up/engine", (), pinned_by="github.com/me/host")
+
+        def pin(manifest):
+            def gh_api(path, _jq):
+                if path == "repos/me/host/contents/package.json?ref=v1.0.0":
+                    return manifest
+                if path == "repos/me/engine/commits/v0.5.9":
+                    return "c" * 40
+                raise AssertionError(path)
+            with mock.patch.object(module, "gh_api", gh_api), mock.patch.object(module, "pinner_ref", lambda _pinner: "v1.0.0"):
+                return module.fork_pin("github.com/me/engine", fork)
+
+        self.assertEqual(pin('{"dependencies": {"@scope/engine": "0.5.9"}}'), "c" * 40)
+        self.assertEqual(pin(f'{{"dependencies": {{"engine": "github:me/engine#{"d" * 40}"}}}}'), "d" * 40)
+        with self.assertRaisesRegex(ValueError, "does not pin"):
+            pin('{"dependencies": {"other-engine": "0.5.9"}}')
 
     def test_auto_holds_pi_straw_boss_while_a_train_runs(self):
         # Installing a new pi-straw-boss restarts the sb server, which drops a live train's records (2026-11-21 07:42Z).

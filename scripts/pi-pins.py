@@ -47,7 +47,7 @@ class Fork(NamedTuple):
     upstream: str  # <owner>/<repo> the fork tracks
     prs: tuple[int, ...]  # upstream PRs the fork carries until upstream releases them (docs/reference.md names each)
     kept: tuple[int, ...] = ()  # PRs upstream closed unmerged that the fork keeps carrying on purpose
-    pinned_by: str | None = None  # fork_pin looks for a Git commit in this repository's package.json:
+    pinned_by: str | None = None  # fork_pin reads the commit or npm release in this repository's package.json:
     # a fork in FORKS at its pin, or the repository of an npm pin of the same name at its release tag v<version>
     track_tag: bool = False  # compare with upstream's newest release tag (a dependency consumed by release), not its default branch
 
@@ -57,8 +57,7 @@ FORKS = {
     # gets a fresh tool-less query and no error (rerun 2026-11-20). The fork still carries its tested route, re-keyed on
     # pi's system messages, until the next fork rebase drops it; nothing breaks without it.
     "github.com/wayne930242/pi-claude-bridge": Fork("weihung-integration", "elidickinson/pi-claude-bridge", (123, 131, 133, 225, 226, 300, 301), kept=(123,)),
-    # Older pi-straw-boss releases pinned this fork by Git commit. The current npm pin for @weihung1017/maestro
-    # has no Git reference for fork_pin to read.
+    # pi-straw-boss pins this fork's npm release, @weihung1017/maestro.
     "github.com/wayne930242/maestro": Fork("weihung-integration", "nublai/maestro", (14, 15, 16, 17, 18),
                                           pinned_by="github.com/wayne930242/pi-straw-boss", track_tag=True),
 }
@@ -205,14 +204,19 @@ def gh_api(path: str, jq: str) -> str:
 
 
 def fork_pin(name: str, fork: Fork) -> str:
-    """The commit the fork is pinned to: in pins.py, or in the package.json of the fork pin that depends on it."""
+    """The commit the fork is pinned to: in pins.py, or in the package.json of the repository that depends on it,
+    which names a commit or an exact npm release the fork tags as v<version>."""
     if fork.pinned_by:
         parent = fork.pinned_by.removeprefix("github.com/")
         manifest = gh_api(f"repos/{parent}/contents/package.json?ref={pinner_ref(fork.pinned_by)}", ".content | @base64d")
         match = re.search(rf"{re.escape(name.removeprefix('github.com/'))}(?:\.git)?#([0-9a-f]{{7,40}})", manifest)
-        if not match:
+        if match:
+            return match[1]
+        repository = name.removeprefix("github.com/")
+        release = re.search(rf'"(?:@[\w.-]+/)?{re.escape(repository.split("/")[1])}":\s*"(\d+\.\d+\.\d+)"', manifest)
+        if not release:
             raise ValueError(f"{fork.pinned_by}'s package.json does not pin {name}")
-        return match[1]
+        return gh_api(f"repos/{repository}/commits/v{release[1]}", ".sha")
     match = re.search(rf"git:{re.escape(name)}@([0-9a-f]{{7,40}})", TARGET.read_text())
     if not match:
         raise ValueError(f"{name} has no git pin in {TARGET}")
