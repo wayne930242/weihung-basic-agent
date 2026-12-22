@@ -280,7 +280,8 @@ def apply_overlay_models(ctx: Context) -> None:
         current, wanted, written, replaced = (
             _provider_entries(source) for source in (providers.get(name), value, installed.get(name), previous.get(name)))
         for entry, item in wanted.items():
-            if entry in current and current[entry] not in (item, written.get(entry)) and not ctx.force:
+            edited = current[entry] not in (item, written.get(entry)) if entry in current else bool(current) and entry in written
+            if edited and not ctx.force:
                 raise ValueError(f"{path} provider `{name}` `{'.'.join(entry)}` differs from the overlay's pi/models.json; "
                                  "move the change into the overlay, or rerun with --force to replace it")
         merged = {**current, **wanted}

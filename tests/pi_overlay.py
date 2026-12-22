@@ -244,11 +244,13 @@ class OverlayTests(unittest.TestCase):
                 self.assertEqual(install(), merged)
                 self.assertEqual(install(), merged)
                 # A field the overlay declares still stops the run when it was edited by hand.
-                edited = {"opus": {**window, "thinkingLevelMap": {}}, "sonnet": capped}
-                host(edited)
-                with self.assertRaisesRegex(ValueError, "modelOverrides.opus.thinkingLevelMap"):
-                    install()
-                self.assertEqual(json.loads(path.read_text())["providers"]["bridge"]["modelOverrides"], edited)
+                # So does one deleted by hand.
+                for opus in ({**window, "thinkingLevelMap": {}}, window):
+                    edited = {"opus": opus, "sonnet": capped}
+                    host(edited)
+                    with self.assertRaisesRegex(ValueError, "modelOverrides.opus.thinkingLevelMap"):
+                        install()
+                    self.assertEqual(json.loads(path.read_text())["providers"]["bridge"]["modelOverrides"], edited)
                 self.assertEqual(install(force=True), merged)
                 # Dropping a model, the provider, or the whole install leaves the host's own fields.
                 declare({"opus": capped})
