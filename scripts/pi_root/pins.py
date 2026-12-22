@@ -1,8 +1,8 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
-BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@a25fa1fd64c56925fae7479a07d4c494e20bb729"
+BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@c9d71416d17b9c5c8dc7b0e6cc40ed9e79cf13dc"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
-CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.3"
+CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.4"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
 PINNED_GIT = {BRIDGE_SOURCE.partition("@")[0]: BRIDGE_SOURCE}
 # Versioned specs keep every machine on the same release; `pi update` skips them, so bump them here.
@@ -63,7 +63,7 @@ PACKAGES = [
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.3.0",
-    "npm:cc-safety-net@2.10.1",
+    "npm:cc-safety-net@2.10.2",
     "npm:pi-codex-image-gen@0.3.4",
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
@@ -80,9 +80,9 @@ PACKAGES = [
     "npm:pi-evals@0.14.0",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.7.0",
-    "npm:@narumitw/pi-goal@0.58.3",
+    "npm:@narumitw/pi-goal@0.58.4",
     # Named provider OAuth accounts (several Codex logins, like cc switch for Claude); switching is manual, never automatic rotation.
-    "npm:@narumitw/pi-accounts@0.54.14",
+    "npm:@narumitw/pi-accounts@0.54.15",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.49.0",
     # Directory layers: a trusted folder with .pi/layer.json gives its skills, prompts, context, path-scoped rules and MCP servers

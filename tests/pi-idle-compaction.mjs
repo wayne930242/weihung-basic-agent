@@ -4,7 +4,7 @@ import idleCompaction from "../pi/extensions/idle-compaction.ts";
 
 const astra = { provider: "openai-codex", id: "gpt-6.3-astra", contextWindow: 272_000 };
 const sol = { provider: "openai-codex", id: "gpt-6.2-sol", contextWindow: 500_000 };
-const opus = { provider: "claude-bridge", id: "claude-opus-5-5", contextWindow: 1_000_000 };
+const opus = { provider: "claude-bridge", id: "claude-opus-5-6", contextWindow: 1_000_000 };
 
 function session(t, model, tokens) {
   t.mock.timers.enable({ apis: ["setTimeout"] });

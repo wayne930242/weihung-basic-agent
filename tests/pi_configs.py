@@ -137,9 +137,10 @@ class ConfigTests(unittest.TestCase):
 
 class CompactionTests(unittest.TestCase):
     astra = "openai-codex/gpt-6.3-astra"
-    opus = "claude-bridge/claude-opus-5-5"
+    opus = "claude-bridge/claude-opus-5-6"
     expected = {
         opus: {"reserveTokens": 500_000},
+        "claude-bridge/claude-opus-5-5": {"reserveTokens": 500_000},
         "claude-bridge/claude-sonnet-5-5": {"reserveTokens": 500_000},
         astra: {"reserveTokens": 27_200},
         "openai/gpt-6.3-astra": {"reserveTokens": 27_200},
@@ -215,9 +216,10 @@ class CompactionTests(unittest.TestCase):
         self.assertEqual(remaining, {self.opus: self.expected[self.opus], self.astra: {"keepRecentTokens": 42}})
 
     def test_upgrade_from_claude_only_marker_restores_newly_managed_user_values(self) -> None:
+        opus = "claude-bridge/claude-opus-5-5"  # the model that marker version managed
         # Old markers recorded every model, including user-owned entries the installer never managed.
-        previous = {self.opus: {"keepRecentTokens": 10}, self.astra: {"reserveTokens": 100}}
-        legacy = {**previous, self.opus: self.expected[self.opus]}
+        previous = {opus: {"keepRecentTokens": 10}, self.astra: {"reserveTokens": 100}}
+        legacy = {**previous, opus: self.expected[opus]}
         self.ctx.state.update(previous_compaction_present=True, previous_compaction_overrides=previous,
                               installed_compaction_overrides=legacy)
         current = {**legacy, self.astra: {"reserveTokens": 101, "keepRecentTokens": 42}}
@@ -229,7 +231,7 @@ class CompactionTests(unittest.TestCase):
         self.ctx.force = False
         configs.apply_compaction(self.ctx)
         installed = json.loads(self.path.read_text())["compaction"]["modelOverrides"]
-        self.assertEqual(installed[self.opus], {"keepRecentTokens": 10, "reserveTokens": 500_000})
+        self.assertEqual(installed[opus], {"keepRecentTokens": 10, "reserveTokens": 500_000})
         self.assertEqual(installed[self.astra], {"keepRecentTokens": 42, "reserveTokens": 27_200})
         configs.restore_compaction(self.ctx)
         self.assertEqual(json.loads(self.path.read_text())["compaction"]["modelOverrides"],
