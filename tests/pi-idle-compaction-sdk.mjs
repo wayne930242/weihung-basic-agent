@@ -484,7 +484,7 @@ const candidate = (id, contextWindow = 500_000) => ({ id, contextWindow });
 const haiku = "claude-haiku-5-10";
 const luna = "gpt-6-luna";
 const providers = {
-  [bridge]: [candidate("claude-haiku-5-9"), candidate("claude-opus-9"), candidate(haiku)],
+  [bridge]: [candidate("claude-haiku-5-9"), candidate("claude-opus-9"), { ...candidate(haiku), reasoning: true }],
   [codex]: [candidate("gpt-5.6-luna"), candidate(luna), candidate("gpt-8-luna-preview")],
 };
 const backgroundSession = (t, options = {}) => offlineSession(t, "openai", options.beforeCompact, { providers, ...options });
@@ -515,9 +515,14 @@ async function claudeSession(t, id, mode, config) {
   }, {
     model: candidate(id, mode === "smaller" ? 900_000 : 1_000_000), reserve: mode === "smaller" ? 400_000 : 500_000, config,
     peers: id === opus ? [candidate(haiku)] : [candidate(haiku), candidate(opus, 1_000_000)],
-    providers: { [codex]: providers[codex] },
+    providers: { [codex]: [{ ...candidate(luna, mode === "tight" ? 24_001 : 500_000), reasoning: true, maxTokens: 24_000 }] },
   });
   const { session, faux, reply } = host;
+  if (mode === "update") {
+    const sm = session.sessionManager;
+    const first = sm.appendMessage(user("still relevant"));
+    sm.appendCompaction("earlier decision", first, 500_000, { readFiles: ["prior.ts"], modifiedFiles: [] }, false);
+  }
   let tokens = 419_999;
   t.mock.method(session, "getContextUsage", () => ({ tokens, contextWindow: session.model.contextWindow }));
   faux.setResponses([reply("start"), reply("waiting")]);
@@ -548,7 +553,7 @@ for (const [id, mode] of [[opus, "ready"], ["claude-opus-5-5", "ready"], ["claud
       await session.prompt("continue");
       await setImmediate();
       const skip = ["disabled", "smaller", "unlisted"].includes(mode);
-      assert.deepEqual(calls, skip ? [] : [[mode === "override" ? luna : opus, 12_288]]);
+      assert.deepEqual(calls, skip ? [] : [mode === "override" ? [luna, 24_000] : [opus, 16_384]]);
       faux.setResponses([reply("native")]);
       if (mode === "manual") await session.compact();
       else if (mode === "overflow") await session._runAutoCompaction("overflow", false);
@@ -566,6 +571,65 @@ for (const [id, mode] of [[opus, "ready"], ["claude-opus-5-5", "ready"], ["claud
     } finally { release.resolve(); }
   });
 }
+
+for (const mode of ["initial", "update", "override"]) {
+  test(`Claude ${mode}: use Pi's own prompt, thinking and file index`, async t => {
+    const config = mode === "override" ? { models: [`${codex}/${luna}`] } : undefined;
+    const { session, faux, reply, background, summaries } = await claudeSession(t, opus, mode, config);
+    const requests = [];
+    const capture = (context, opts) => {
+      requests.push({ prompt: request(context), thinking: opts.reasoning });
+      return reply("checkpoint");
+    };
+    session.setThinkingLevel("medium");
+    faux.setResponses([reply("continue"), capture]);
+    background[codex].setResponses([capture]);
+    await session.prompt("continue");
+    await setImmediate();
+    assert.equal(requests.length, 1);
+    const [{ prompt, thinking }] = requests;
+    if (mode === "update") {
+      assert.match(prompt, /<previous-summary>\nearlier decision\n<\/previous-summary>/);
+      assert.match(prompt, /PRESERVE all existing information/);
+    } else assert.match(prompt, /Create a structured context checkpoint summary/);
+    assert.deepEqual({ custom: prompt.includes("Additional focus:"), thinking }, { custom: false, thinking: "medium" });
+    await threshold(session);
+    assert.equal(summaries().at(-1).fromHook, true);
+    if (mode === "update") assert.match(summaries().at(-1).summary, /<read-files>\nprior.ts\n<\/read-files>/);
+  });
+}
+
+test("Claude: reserve the selected model's full output budget before sending", async t => {
+  const { session, faux, reply, background } = await claudeSession(t, opus, "tight", { models: [`${codex}/${luna}`] });
+  background[codex].setResponses([reply("oversized")]);
+  faux.setResponses([reply("continue")]);
+  await session.prompt("continue");
+  await setImmediate();
+  assert.equal(background[codex].state.callCount, 0);
+});
+
+test("Claude: keep a pending draft through 90s and abort at 180s", async t => {
+  const { session, faux, reply } = await claudeSession(t, opus);
+  const release = Promise.withResolvers();
+  let signal;
+  faux.setResponses([reply("continue"), async (_, opts) => {
+    signal = opts.signal;
+    await release.promise;
+    return reply("late");
+  }]);
+  try {
+    await session.prompt("continue");
+    await setImmediate();
+    // Model a busy session: the idle timer must not start manual compaction.
+    session.getContextUsage.mock.mockImplementation(() => ({ tokens: null }));
+    t.mock.timers.tick(90_000);
+    assert.equal(signal?.aborted, false);
+    t.mock.timers.tick(89_999);
+    assert.equal(signal.aborted, false);
+    t.mock.timers.tick(1);
+    assert.equal(signal.aborted, true);
+  } finally { release.resolve(); }
+});
 
 for (const reason of ["manual", "overflow"]) {
   for (const outcome of ["success", "failed", "aborted"]) {
@@ -767,7 +831,9 @@ for (const mode of ["missing", "small", "error", "length", "blank", "timeout", "
     try {
       await fill(host);
       if (mode === "timeout") {
-        t.mock.timers.tick(90_000);
+        t.mock.timers.tick(89_999);
+        assert.equal(signal?.aborted, false);
+        t.mock.timers.tick(1);
         await setImmediate();
         assert.equal(signal?.aborted, true);
       }

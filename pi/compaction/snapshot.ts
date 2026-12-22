@@ -4,6 +4,7 @@ import {
   estimateTokens, findCutPoint, getLatestCompactionEntry,
   type ExtensionContext, type ProjectedSessionEntry, type SessionMessageEntry,
 } from "@earendil-works/pi-coding-agent";
+import type { DraftProfile } from "./models.ts";
 import { carryIndex, history, type Preparation } from "./rewrite.ts";
 
 // findCutPoint is public; prepareCompaction is not. Give the cut finder only
@@ -39,14 +40,14 @@ function tailTokens(entries: SessionMessageEntry[], end: number) {
   return entries.slice(end).reduce((sum, entry) => sum + estimateTokens(entry.message), 0);
 }
 
-export function snapshot(ctx: ExtensionContext, settings: Preparation["settings"], tokens: number, startTokens: number) {
+export function snapshot(ctx: ExtensionContext, settings: Preparation["settings"], tokens: number, profile: DraftProfile) {
   const branchEntries = ctx.sessionManager.getBranch();
   const entries = conversation(ctx.sessionManager.buildSessionProjection().entries);
   const cut = findCutPoint(entries, 0, entries.length, settings.keepRecentTokens);
   const end = cut.firstKeptEntryIndex;
   // A single oversized last turn would leave us in the start window even
   // before the next result arrives. Wait for a useful cut instead.
-  if (!end || !entries[end] || tailTokens(entries, end) >= startTokens) return;
+  if (!end || !entries[end] || tailTokens(entries, end) >= profile.startTokens) return;
   const prefix = entries.slice(0, end).map(entry => entry.message);
   const split = cut.isSplitTurn ? cut.turnStartIndex : end;
   const preparation: Preparation = {
@@ -57,7 +58,8 @@ export function snapshot(ctx: ExtensionContext, settings: Preparation["settings"
   const source = { branchEntries, preparation };
   carryIndex(source);
   return {
-    input: history(source), digest: fingerprint(preparation.previousSummary, prefix),
+    input: profile.prompt === "native" ? preparation : history(source),
+    digest: fingerprint(preparation.previousSummary, prefix),
     leaf: branchEntries.at(-1)!.id, length: branchEntries.length,
   };
 }

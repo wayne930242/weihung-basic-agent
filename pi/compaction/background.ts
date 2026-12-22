@@ -1,11 +1,9 @@
 import {
   SettingsManager, type ExtensionAPI, type ExtensionContext, type SessionBeforeCompactEvent, type TurnEndEvent,
 } from "@earendil-works/pi-coding-agent";
-import { backgroundRoutes, candidates, isMillionClaude, modelKey } from "./models.ts";
+import { backgroundRoutes, candidates, draftProfile, modelKey, type DraftProfile } from "./models.ts";
 import { rewrite, type Model, type Preparation } from "./rewrite.ts";
 import { fits, snapshot, type Snapshot } from "./snapshot.ts";
-
-const timeoutMs = 90_000;
 
 interface Job {
   cancel: AbortController;
@@ -31,18 +29,18 @@ function current(job: Job, ctx: ExtensionContext, settings: Preparation["setting
   });
 }
 
-async function generate(pi: ExtensionAPI, ctx: ExtensionContext, job: Job, models: Model[], outputCap: number) {
+async function generate(pi: ExtensionAPI, ctx: ExtensionContext, job: Job, models: Model[], profile: DraftProfile) {
   const started = performance.now();
   for (const model of models) {
     if (!current(job, ctx, job.snap.input.settings)) return;
     const timeout = new AbortController();
     const signal = AbortSignal.any([job.cancel.signal, timeout.signal]);
-    const timer = setTimeout(() => timeout.abort(), timeoutMs);
+    const timer = setTimeout(() => timeout.abort(), profile.timeoutMs);
     try {
       // A provider may ignore abort. Never wait for a stale call or allow a
       // late response to replace the next candidate's completed checkpoint.
       const result = await Promise.race([
-        rewrite(pi, ctx, job.snap.input, model, signal, outputCap),
+        rewrite(pi, ctx, job.snap.input, model, signal, profile),
         new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
       ]);
       if (!signal.aborted && current(job, ctx, job.snap.input.settings)) {
@@ -93,19 +91,18 @@ export function background(pi: ExtensionAPI) {
     if (event.outcome === "aborted" || (event.message.role === "assistant" && event.message.stopReason === "length")
       || event.entries.some(e => e.type === "context_edit" || e.type === "compaction")) return discard();
     if (event.outcome !== "completed" || routes?.length === 0) return;
-    const claude = isMillionClaude(model);
-    const startTokens = claude ? 420_000 : 200_000;
+    const profile = draftProfile(model);
     const tokens = ctx.getContextUsage()?.tokens;
-    if (tokens == null || !Number.isFinite(tokens) || tokens < startTokens) return;
+    if (tokens == null || !Number.isFinite(tokens) || tokens < profile.startTokens) return;
     const settings = SettingsManager.inMemory(pi.getSettings()).getCompactionSettings(model);
     if (job && !current(job, ctx, settings)) discard();
     if (job || !settings.enabled || tokens > model.contextWindow - settings.reserveTokens) return;
-    const models = candidates(ctx.modelRegistry.getAvailable(), routes, model);
+    const models = candidates(ctx.modelRegistry.getAvailable(), routes ?? profile.routes);
     if (!models.length) return;
-    const snap = snapshot(ctx, settings, tokens, startTokens);
+    const snap = snapshot(ctx, settings, tokens, profile);
     if (!snap) return;
     job = { cancel: new AbortController(), snap, model: modelKey(model), session: ctx.sessionManager.getSessionId() };
-    void generate(pi, ctx, job, models, claude ? 12_288 : 4096).catch(() => { /* Disposed context: no draft. */ });
+    void generate(pi, ctx, job, models, profile).catch(() => { /* Disposed context: no draft. */ });
   }
 
   return { turn, discard, take };

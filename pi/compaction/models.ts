@@ -32,8 +32,20 @@ export function isMillionClaude(model: Model | undefined): model is Model {
   return model?.contextWindow === 1_000_000 && model.api !== "pi-virtual" && million.has(modelKey(model));
 }
 
-export function candidates(available: Model[], routes: string[] | undefined, sessionModel: Model): Model[] {
-  if (!routes && isMillionClaude(sessionModel)) routes = [opus];
+// The session chooses the summary policy, even when the user overrides the provider.
+const claude = {
+  startTokens: 420_000, timeoutMs: 180_000, cap: null, prompt: "native", thinking: "session", routes: [opus],
+} as const;
+const astra = {
+  startTokens: 200_000, timeoutMs: 90_000, cap: 4096, prompt: "rewrite", thinking: "off", routes: undefined,
+} as const;
+export type DraftProfile = typeof claude | typeof astra;
+
+export function draftProfile(model: Model): DraftProfile {
+  return isMillionClaude(model) ? claude : astra;
+}
+
+export function candidates(available: Model[], routes: readonly string[] | undefined): Model[] {
   const physical = available.filter(model => model.api !== "pi-virtual");
   if (routes) {
     const byName = new Map(physical.map(model => [modelKey(model), model]));

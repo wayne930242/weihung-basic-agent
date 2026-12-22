@@ -4,6 +4,7 @@ import {
   compact, convertToLlm, estimateTokens, getLatestCompactionEntry, serializeConversation, SettingsManager, VERSION,
   type CompactionEntry, type ExtensionAPI, type ExtensionContext, type SessionBeforeCompactEvent,
 } from "@earendil-works/pi-coding-agent";
+import type { DraftProfile } from "./models.ts";
 
 type Source = Pick<SessionBeforeCompactEvent, "preparation" | "branchEntries">;
 export type Preparation = Source["preparation"];
@@ -72,17 +73,18 @@ export function requestKey(p: Preparation, model: Model): string {
 }
 
 export async function rewrite(pi: ExtensionAPI, ctx: ExtensionContext, preparation: Preparation, model: Model,
-  signal: AbortSignal, backgroundCap?: number) {
-  const background = backgroundCap !== undefined;
+  signal: AbortSignal, background?: DraftProfile) {
+  const native = background?.prompt === "native";
+  const thinking = background?.thinking === "off" ? "off" : pi.getThinkingLevel();
   const settings = SettingsManager.inMemory(pi.getSettings());
   const provider = settings.getProviderRetrySettings();
   const idle = settings.getHttpIdleTimeoutMs();
   // As in Pi 1.10's SDK, let the model runtime resolve auth and route each
   // request. compact() owns retry/backoff, split ordering and combined usage.
-  const result = await compact(preparation, model, undefined, undefined, focus, signal, background ? "off" : pi.getThinkingLevel(),
+  const result = await compact(preparation, model, undefined, undefined, native ? undefined : focus, signal, thinking,
     async (selected, context, options) => {
       signal.throwIfAborted();
-      const maxTokens = background ? Math.min(selected.maxTokens, backgroundCap) : selected.maxTokens;
+      const maxTokens = background?.cap ? Math.min(selected.maxTokens, background.cap) : selected.maxTokens;
       if (background) {
         // Check the actual serialized prompt, including instructions, for each half.
         const input = context.messages.reduce((sum, message) => sum + estimateTokens(message), 0);
@@ -105,5 +107,5 @@ export async function rewrite(pi: ExtensionAPI, ctx: ExtensionContext, preparati
       return stream;
     }, undefined, { ...settings.getRetrySettings(), ...(background ? { enabled: false } : {}) });
   if (!isIndex(result.details)) throw new Error("Missing file index");
-  return { ...result, summary: withoutIndex(result.summary, result.details), details: result.details };
+  return { ...result, summary: native ? result.summary : withoutIndex(result.summary, result.details), details: result.details };
 }

@@ -218,18 +218,24 @@ After changing the policy, rerun the installer and reload pi.
 
 #### Background summaries
 
-| Session | Start | Default summary models, in order | Requested output cap per call | If no usable draft is ready at the native threshold |
-|---|---:|---|---:|---|
-| Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 | Astra writes the short summary then. |
-| The three 1M Claude models above | 420,000 | `claude-bridge/claude-opus-5-6` only | 12,288 | Pi runs ordinary compaction without waiting for the draft. |
+| Session | Start | Default summary models, in order | Requested output limit per call | Timeout per model |
+|---|---:|---|---|---:|
+| Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 tokens | 90 seconds |
+| The three 1M Claude models above | 420,000 | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 180 seconds |
+
+Claude sessions use pi’s standard summary or update prompt and the session’s thinking level.
+Astra sessions request a short rewrite with thinking off.
+At the native threshold, if no usable draft is ready, pi runs ordinary compaction for Claude and Astra writes the short summary itself.
 
 Pi keeps the original tail and all later messages when it applies a draft.
 Manual compaction and overflow recovery discard the draft and use pi’s own summaries.
 For the three Claude models, idle compaction above 300,000 tokens counts as manual because it calls `ctx.compact()`.
-The Claude bridge does not forward the requested output cap, so the 90-second timeout is the effective limit on each background attempt.
-The extension skips unavailable models and oversized requests, and tries the next configured model after an error, incomplete output or a 90-second timeout.
+The extension skips unavailable models and requests whose input and output budget exceed the model’s context window.
+It tries the next configured model after an error, incomplete output or timeout.
+The Claude bridge does not forward output caps, so the timeout still applies even when it cannot enforce Astra’s requested limit.
 
 In `~/.pi/agent/astra-compaction.json`, `models` replaces the default list **for both session types**.
+The session still determines the prompt, thinking level, output limit and timeout.
 Use exact provider/model IDs in order and run `/reload` after editing.
 A missing file selects the defaults; `{"enabled": false}`, `{"models": []}` or an invalid file disables background calls.
 
