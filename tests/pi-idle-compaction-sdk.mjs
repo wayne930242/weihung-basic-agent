@@ -513,7 +513,7 @@ async function claudeSession(t, id, mode, config) {
     // Change ancestry without changing the input that fits() compares.
     if (mode === "moved") host.session.sessionManager.appendMessage(user("later instruction"));
   }, {
-    model: candidate(id, mode === "smaller" ? 900_000 : 1_000_000), reserve: mode === "smaller" ? 400_000 : 500_000, config,
+    model: candidate(id, mode === "smaller" ? 900_000 : 1_000_000), reserve: mode === "smaller" ? 500_000 : 600_000, config,
     peers: id === opus ? [candidate(haiku)] : [candidate(haiku), candidate(opus, 1_000_000)],
     providers: { [codex]: [
       { ...candidate(luna, mode === "tight" ? 24_001 : 500_000), reasoning: true, maxTokens: 24_000 },
@@ -526,21 +526,21 @@ async function claudeSession(t, id, mode, config) {
     const first = sm.appendMessage(user("still relevant"));
     sm.appendCompaction("earlier decision", first, 500_000, { readFiles: ["prior.ts"], modifiedFiles: [] }, false);
   }
-  let tokens = 419_999;
+  let tokens = 319_999;
   t.mock.method(session, "getContextUsage", () => ({ tokens, contextWindow: session.model.contextWindow }));
   faux.setResponses([reply("start"), reply("waiting")]);
   await session.prompt("remember this decision");
   await session.prompt(retained);
   await setImmediate();
-  assert.equal(faux.state.callCount, 2, "no draft at 419,999");
-  tokens = 420_000;
+  assert.equal(faux.state.callCount, 2, "no draft at 319,999");
+  tokens = 320_000;
   return host;
 }
 
 for (const [id, mode] of [[opus, "ready"], ["claude-opus-5-5", "ready"], ["claude-sonnet-5-5", "ready"],
   [opus, "pending"], [opus, "failed"], [opus, "stale"], [opus, "override"], [opus, "disabled"],
   [opus, "manual"], [opus, "overflow"], [opus, "aborted"], [opus, "moved"], [opus, "smaller"], ["claude-opus-9", "unlisted"]]) {
-  test(`Claude ${id} ${mode}: draft at 420K or one native summary`, { timeout: 5000 }, async t => {
+  test(`Claude ${id} ${mode}: draft at 320K or one native summary`, { timeout: 5000 }, async t => {
     const config = mode === "override" ? { models: [`${codex}/${luna}`] } : mode === "disabled" ? { enabled: false } : undefined;
     const { session, faux, background, reply, summaries } = await claudeSession(t, id, mode, config);
     const calls = [];

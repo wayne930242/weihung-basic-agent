@@ -200,9 +200,9 @@ For Astra and Sol, the installer follows the [Codex rule][codex-compaction]: 90%
 
 | Provider/model | Context window | Idle threshold | Native threshold |
 |---|---:|---:|---:|
-| `claude-bridge/claude-opus-5-6` | 1,000,000 | 300,000 | 500,000 |
-| `claude-bridge/claude-opus-5-5` | 1,000,000 | 300,000 | 500,000 |
-| `claude-bridge/claude-sonnet-5-5` | 1,000,000 | 300,000 | 500,000 |
+| `claude-bridge/claude-opus-5-6` | 1,000,000 | 300,000 | 400,000 |
+| `claude-bridge/claude-opus-5-5` | 1,000,000 | 300,000 | 400,000 |
+| `claude-bridge/claude-sonnet-5-5` | 1,000,000 | 300,000 | 400,000 |
 | `openai-codex/gpt-6.3-astra` | 272,000 | Off | 244,800 |
 | `openai/gpt-6.3-astra` | 272,000 | Off | 244,800 |
 | `openai-codex/gpt-6.2-sol` | 500,000 | 300,000 | 450,000 |
@@ -221,7 +221,7 @@ After changing the policy, rerun the installer and reload pi.
 | Session | Start | Default summary models, in order | Requested output limit per call | Timeout per model |
 |---|---:|---|---|---:|
 | Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 tokens | 90 seconds |
-| The three 1M Claude models above | 420,000 | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 180 seconds |
+| The three 1M Claude models above | 320,000 | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 180 seconds |
 
 Claude sessions use pi’s standard summary or update prompt and the session’s thinking level.
 Astra sessions request a short rewrite with thinking off.

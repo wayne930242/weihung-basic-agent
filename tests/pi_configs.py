@@ -160,9 +160,9 @@ class CompactionTests(unittest.TestCase):
     astra = "openai-codex/gpt-6.3-astra"
     opus = "claude-bridge/claude-opus-5-6"
     expected = {
-        opus: {"reserveTokens": 500_000},
-        "claude-bridge/claude-opus-5-5": {"reserveTokens": 500_000},
-        "claude-bridge/claude-sonnet-5-5": {"reserveTokens": 500_000},
+        opus: {"reserveTokens": 600_000},
+        "claude-bridge/claude-opus-5-5": {"reserveTokens": 600_000},
+        "claude-bridge/claude-sonnet-5-5": {"reserveTokens": 600_000},
         astra: {"reserveTokens": 27_200},
         "openai/gpt-6.3-astra": {"reserveTokens": 27_200},
         "openai-codex/gpt-6.2-sol": {"reserveTokens": 50_000},
@@ -252,7 +252,7 @@ class CompactionTests(unittest.TestCase):
         self.ctx.force = False
         configs.apply_compaction(self.ctx)
         installed = json.loads(self.path.read_text())["compaction"]["modelOverrides"]
-        self.assertEqual(installed[opus], {"keepRecentTokens": 10, "reserveTokens": 500_000})
+        self.assertEqual(installed[opus], {"keepRecentTokens": 10, "reserveTokens": 600_000})
         self.assertEqual(installed[self.astra], {"keepRecentTokens": 42, "reserveTokens": 27_200})
         configs.restore_compaction(self.ctx)
         self.assertEqual(json.loads(self.path.read_text())["compaction"]["modelOverrides"],
