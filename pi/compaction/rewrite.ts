@@ -72,8 +72,8 @@ export function requestKey(p: Preparation, model: Model): string {
 }
 
 export async function rewrite(pi: ExtensionAPI, ctx: ExtensionContext, preparation: Preparation, model: Model,
-  signal: AbortSignal, mode: "threshold" | "background" = "threshold") {
-  const background = mode === "background";
+  signal: AbortSignal, backgroundCap?: number) {
+  const background = backgroundCap !== undefined;
   const settings = SettingsManager.inMemory(pi.getSettings());
   const provider = settings.getProviderRetrySettings();
   const idle = settings.getHttpIdleTimeoutMs();
@@ -82,7 +82,7 @@ export async function rewrite(pi: ExtensionAPI, ctx: ExtensionContext, preparati
   const result = await compact(preparation, model, undefined, undefined, focus, signal, background ? "off" : pi.getThinkingLevel(),
     async (selected, context, options) => {
       signal.throwIfAborted();
-      const maxTokens = Math.min(selected.maxTokens, 4096);
+      const maxTokens = background ? Math.min(selected.maxTokens, backgroundCap) : selected.maxTokens;
       if (background) {
         // Check the actual serialized prompt, including instructions, for each half.
         const input = context.messages.reduce((sum, message) => sum + estimateTokens(message), 0);

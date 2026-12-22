@@ -44,8 +44,10 @@ async function offlineSession(t, provider, beforeCompact = () => {}, options = {
   } = await loadPackage(findPackageJSON("@earendil-works/pi-ai", sdk));
   t.diagnostic(`pi ${VERSION}, offline`);
 
-  const id = "gpt-6.3-astra";
-  const faux = fauxProvider({ provider, models: [{ id, contextWindow: 272_000, reasoning: true }] });
+  const id = options.model?.id ?? "gpt-6.3-astra";
+  const faux = fauxProvider({ provider, models: [
+    { id, contextWindow: 272_000, reasoning: true, ...options.model }, ...(options.peers ?? []),
+  ] });
   faux.getModel().headers = { "X-Local": "override" };
   // Exercise request-time routing without loading credentials from disk.
   faux.provider.auth.apiKey.resolve = async () => ({
@@ -69,7 +71,7 @@ async function offlineSession(t, provider, beforeCompact = () => {}, options = {
   if (options.config) configure(options.config);
   if (options.project) configure(options.project, join(home, ".pi"));
   const settingsManager = SettingsManager.inMemory({
-    compaction: { enabled: options.enabled ?? true, modelOverrides: { [`${provider}/${id}`]: { reserveTokens: 27_200 } } },
+    compaction: { enabled: options.enabled ?? true, modelOverrides: { [`${provider}/${id}`]: { reserveTokens: options.reserve ?? 27_200 } } },
     cacheWarming: "off", retry: { enabled: !!options.retry, maxRetries: 1, baseDelayMs: 1,
       provider: { timeoutMs: 1234, maxRetries: 2, maxRetryDelayMs: 3456 } },
     websocketConnectTimeoutMs: 2345,
@@ -500,6 +502,54 @@ async function cross({ session, faux, reply }) {
   faux.setResponses([reply("received"), reply("sync")]);
   await session.sendCustomMessage(childResult, { triggerTurn: true, deliverAs: "steer" });
   await session.waitForIdle();
+}
+
+const opus = "claude-opus-5-6";
+async function claudeSession(t, id, mode, config) {
+  const host = await offlineSession(t, bridge, event => {
+    if (mode === "stale") event.preparation.messagesToSummarize.shift();
+  }, {
+    model: candidate(id, 1_000_000), reserve: 500_000, config,
+    peers: id === opus ? [candidate(haiku)] : [candidate(haiku), candidate(opus, 1_000_000)],
+    providers: { [codex]: providers[codex] },
+  });
+  const { session, faux, reply } = host;
+  let tokens = 439_999;
+  t.mock.method(session, "getContextUsage", () => ({ tokens, contextWindow: 1_000_000 }));
+  faux.setResponses([reply("start"), reply("waiting")]);
+  await session.prompt("remember this decision");
+  await session.prompt(retained);
+  await setImmediate();
+  assert.equal(faux.state.callCount, 2, "no draft at 439,999");
+  tokens = 440_000;
+  return host;
+}
+
+for (const [id, mode] of [[opus, "ready"], ["claude-opus-5-5", "ready"], ["claude-sonnet-5-5", "ready"],
+  [opus, "pending"], [opus, "failed"], [opus, "stale"], [opus, "override"], [opus, "disabled"]]) {
+  test(`1M ${id} ${mode}: draft at 440K or one native summary`, { timeout: 5000 }, async t => {
+    const config = mode === "override" ? { models: [`${codex}/${luna}`] } : mode === "disabled" ? { enabled: false } : undefined;
+    const { session, faux, background, reply, summaries } = await claudeSession(t, id, mode, config);
+    const calls = [];
+    const release = Promise.withResolvers();
+    const draft = async (_, opts, _state, model) => {
+      calls.push([model.id, opts.maxTokens]);
+      if (mode === "pending") await release.promise;
+      return mode === "failed" ? failed(reply) : reply("draft");
+    };
+    faux.setResponses([reply("ready"), draft, draft]);
+    background[codex].setResponses([draft]);
+    try {
+      await session.prompt("continue");
+      await setImmediate();
+      assert.deepEqual(calls, mode === "disabled" ? [] : [[mode === "override" ? luna : opus, 12_288]]);
+      faux.setResponses([reply("native")]);
+      await threshold(session);
+      const ready = ["ready", "override"].includes(mode);
+      assert.deepEqual(summaries().map(e => [e.summary, !!e.fromHook]), [[ready ? "draft" : "native", ready]]);
+      assert.equal(faux.state.callCount + background[codex].state.callCount, 3 + calls.length + Number(!ready));
+    } finally { release.resolve(); }
+  });
 }
 
 test("Astra: background stays off the critical path; one checkpoint keeps the tail and late child", { timeout: 5000 }, async (t) => {

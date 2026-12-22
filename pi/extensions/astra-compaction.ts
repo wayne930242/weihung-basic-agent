@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext, SessionBeforeCompactEvent } from "@earendil-works/pi-coding-agent";
 import { background } from "../compaction/background.ts";
+import { isMillionClaude } from "../compaction/models.ts";
 import { carryIndex, history, measurement, requestKey, rewrite, type Model } from "../compaction/rewrite.ts";
 
 const telemetry = "astra-compaction";
@@ -59,7 +60,7 @@ export default function astraCompaction(pi: ExtensionAPI): void {
   const drafts = background(pi);
 
   pi.on("turn_end", (event, ctx) => {
-    if (active || native || !isAstra(ctx.model)) return drafts.discard();
+    if (active || native || !(isAstra(ctx.model) || isMillionClaude(ctx.model))) return drafts.discard();
     drafts.turn(event, ctx, ctx.model);
   });
   pi.on("model_select", drafts.discard);
@@ -70,6 +71,11 @@ export default function astraCompaction(pi: ExtensionAPI): void {
     const { reason, signal, preparation } = event;
     const model = ctx.model;
     carryIndex(event);
+    // Claude never waits for a draft or replaces Pi's fallback generator.
+    if (reason === "threshold" && isMillionClaude(model) && !signal.aborted && current(event, ctx)) {
+      const ready = drafts.take(ctx, model, event);
+      return ready ? { compaction: ready } : undefined;
+    }
     if (reason !== "threshold" || !isAstra(model)) {
       drafts.discard();
       if (isAstra(model)) {

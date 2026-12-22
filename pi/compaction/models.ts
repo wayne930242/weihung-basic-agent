@@ -25,7 +25,15 @@ export function modelKey(model: Model): string {
   return `${model.provider}/${model.id}`;
 }
 
-export function candidates(available: Model[], routes: string[] | undefined): Model[] {
+const opus = "claude-bridge/claude-opus-5-6";
+const million = new Set([opus, "claude-bridge/claude-opus-5-5", "claude-bridge/claude-sonnet-5-5"]);
+
+export function isMillionClaude(model: Model | undefined): model is Model {
+  return model?.contextWindow === 1_000_000 && model.api !== "pi-virtual" && million.has(modelKey(model));
+}
+
+export function candidates(available: Model[], routes: string[] | undefined, sessionModel: Model): Model[] {
+  if (!routes && isMillionClaude(sessionModel)) routes = [opus];
   const physical = available.filter(model => model.api !== "pi-virtual");
   if (routes) {
     const byName = new Map(physical.map(model => [modelKey(model), model]));

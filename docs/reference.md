@@ -216,20 +216,20 @@ After changing the policy, rerun the installer and reload pi.
 
 [codex-compaction]: https://github.com/openai/codex/blob/main/codex-rs/protocol/src/openai_models.rs
 
-#### Astra
+#### Background summaries
 
-```text
-User file     ~/.pi/agent/astra-compaction.json (optional; run /reload after editing)
-Default       Latest available claude-bridge Haiku, then latest openai-codex Luna
-Override      models replaces both defaults. Use exact provider/model IDs in order.
-Disable       {"enabled": false} or {"models": []}. Invalid files disable background calls.
-Start         At 200,000 tokens, prepare a short summary while Astra keeps working.
-Fallback      Skip unavailable or oversized requests. Try the next model on error,
-              incomplete output or a 90-second timeout. The session stays on Astra.
-Apply         At pi's native threshold, keep the original tail and all later messages.
-              If no valid draft is ready, Astra writes the short summary then.
-              Manual compaction and overflow recovery use pi's own summaries.
-```
+| Session | Start | Default summary models, in order | Requested output cap per call | If no usable draft is ready at the native threshold |
+|---|---:|---|---:|---|
+| Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 | Astra writes the short summary then. |
+| The three 1M Claude models above | 440,000 | `claude-bridge/claude-opus-5-6` only | 12,288 | Pi runs ordinary compaction without waiting for the draft. |
+
+Pi keeps the original tail and all later messages when it applies a draft.
+Manual compaction and overflow recovery still use pi’s own summaries.
+The extension skips unavailable models and oversized requests, and tries the next configured model after an error, incomplete output or a 90-second timeout.
+
+In `~/.pi/agent/astra-compaction.json`, `models` replaces the default list **for both session types**.
+Use exact provider/model IDs in order and run `/reload` after editing.
+A missing file selects the defaults; `{"enabled": false}`, `{"models": []}` or an invalid file disables background calls.
 
 ```json
 {
