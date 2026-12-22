@@ -281,9 +281,21 @@ class HerdrModelsTests(unittest.TestCase):
                 current = source.read_text()
                 models = json.loads(current)
                 self.assertNotIn(old, current)
-                worker = new if profile == "default" else "openai-codex/gpt-6.2-sol"
-                self.assertEqual(models["agents"]["worker"], worker)
-                self.assertEqual(models["tasks"]["coding"], [worker])
+                sol = "openai-codex/gpt-6.2-sol"
+                astra = "openai-codex/gpt-6.3-astra"
+                opus = "claude-bridge/claude-opus-5-6"
+                agents, tasks = models["agents"], models["tasks"]
+                with self.subTest(route="implementation"):
+                    self.assertEqual(agents["worker"], astra if profile == "default" else sol)
+                    self.assertEqual(tasks["coding"], [new, astra] if profile == "default" else [sol])
+                with self.subTest(route="documents"):
+                    self.assertEqual(tasks["docs"], [new, sol])
+                    for role in ("writer", "reader"):
+                        self.assertEqual(agents[role], sol if profile == "default" else "claude-bridge/claude-haiku-5-5")
+                for role in ("planner", "reviewer", "adversarial-reviewer"):
+                    self.assertEqual(agents[role], opus)
+                for task in ("architecture", "review", "complex-coding"):
+                    self.assertEqual(tasks[task], [opus])
                 for role in ("scout", "visual-tester"):
                     self.assertEqual(models["agents"][role], new)
                 for task in ("recon", "qa"):
@@ -295,6 +307,16 @@ class HerdrModelsTests(unittest.TestCase):
                 source.write_text(current)
                 run_script(install, home, "--skip-external")
                 self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(models))
+                instructions = (home / ".pi/agent/AGENTS.md").read_text()
+                dispatch = instructions.split("## Model and dispatch\n", 1)[1].split("\n## ", 1)[0]
+                self.assertIn("`task:docs` for technical documentation", dispatch)
+                self.assertIn("document audits", dispatch)
+                self.assertIn("directed edits", dispatch)
+                self.assertIn("task:complex-coding", dispatch)
+                if profile == "default":
+                    self.assertIn("`task:coding` for spec-led implementation, UI fixes and their tests", dispatch)
+                    self.assertIn("general coding, scripts, data and tests", dispatch)
+                    self.assertIn("prose, translation and polish", dispatch)
 
     def test_models_follow_the_repository_file_and_uninstall_restores_the_previous_value(self):
         with tempfile.TemporaryDirectory() as directory:

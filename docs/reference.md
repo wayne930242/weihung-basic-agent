@@ -300,6 +300,23 @@ The two generated files are tracked by hash: a reinstall replaces them, a hand e
 ## Models
 
 The installer writes the `models` object in `~/.pi/agent/herdr-agents/config.json`, which pi-straw-boss's subagent host reads (the path predates the host change), from [pi/herdr-agents-models.json](../pi/herdr-agents-models.json) by default, or from [pi/herdr-agents-models.unattended.json](../pi/herdr-agents-models.unattended.json) for the unattended profile.
+
+A `task:` value in the subagent call's `model` field overrides the role's model for that call.
+The default profile uses these routes:
+
+| Work | Role and `model` | First choice | Fallback |
+| --- | --- | --- | --- |
+| General code, scripts, data and tests | `worker`, omit `model` | Astra 6.3 | None |
+| Implementation from a spec or approved frames, UI fixes and their tests | `worker`, `task:coding` | Sonnet 5.6 | Astra 6.3 |
+| Technical writing and directed edits, including READMEs, API docs and specs | `writer`, `task:docs` | Sonnet 5.6 | Sol 6.2 |
+| Document audits | `scout`, `task:docs` | Sonnet 5.6 | Sol 6.2 |
+| Prose, translation, polish and reader feedback | `writer` or `reader`, omit `model` | Sol 6.2 | None |
+| Complex implementation, even with a spec | `worker`, `task:complex-coding` | Opus 5.6 | None |
+| Original design and review | `planner`, `designer` or `reviewer`, omit `model` | Opus 5.6 | None |
+
+The unattended profile uses Sol for `worker` and `task:coding`, and Haiku for `writer` and `reader`.
+Its `task:docs` still selects Sonnet first and Sol second.
+
 To set routing for one host, copy the profile's models file, edit the copy, and run `bash scripts/install.sh --models-file PATH`.
 The file replaces the whole `models` object: `default` is a single model ID, `agents` maps each role name to one model ID or a nonempty array of model IDs in preference order, and `tasks` maps task categories to nonempty arrays of model IDs in preference order.
 Use the role names and task categories from the shared file.
