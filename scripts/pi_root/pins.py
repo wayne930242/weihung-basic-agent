@@ -55,7 +55,7 @@ PACKAGES = [
     "npm:pi-intercom@0.19.0",
     "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
-    "npm:pi-todo-ledger@0.22.0",
+    "npm:pi-todo-ledger@0.22.1",
     THEME_PACKAGE,
     "npm:pi-open-tui@0.4.10",
     QUOTAS_SOURCE,
@@ -72,7 +72,7 @@ PACKAGES = [
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json.
-    "npm:pi-straw-boss@0.184.0",
+    "npm:pi-straw-boss@0.184.2",
     "npm:@pify/memory@0.14.1",
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
