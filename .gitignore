@@ -13,3 +13,8 @@ node_modules/
 
 # Machine-local pi state (project memory)
 .pi/
+# ttt: .ttt project settings
+!/.ttt/
+/.ttt/*
+.env
+# end ttt settings
