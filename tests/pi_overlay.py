@@ -131,6 +131,27 @@ class OverlayTests(unittest.TestCase):
             run_script(str(basic / "scripts/uninstall.sh"), home, "--skip-external", env=env)
             self.assertFalse((links / shared.name).is_symlink())
 
+    def test_overlay_subagent_roles_link_beside_the_users_own(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            home = base / "home"
+            overlay = make_overlay(base)
+            role = overlay / "pi/agents/extra-worker.md"
+            role.parent.mkdir()
+            role.write_text("---\nname: extra-worker\ndescription: Test role\n---\n")
+            links = home / ".pi/agent/agents"
+            links.mkdir(parents=True)
+            (links / "mine.md").write_text("mine\n")
+            env = {"WEIHUNG_OVERLAY": ""}
+            run_script("install.sh", home, "--skip-external", "--overlay", str(overlay), env=env)
+            self.assertEqual((links / role.name).readlink(), role)
+            run_script("install.sh", home, "--skip-external", "--no-overlay", env=env)
+            self.assertFalse((links / role.name).is_symlink())
+            run_script("install.sh", home, "--skip-external", "--overlay", str(overlay), env=env)
+            run_script("uninstall.sh", home, "--skip-external", env=env)
+            self.assertFalse((links / role.name).is_symlink())
+            self.assertEqual((links / "mine.md").read_text(), "mine\n")
+
     def test_overlay_skills_and_instructions_install_and_uninstall(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

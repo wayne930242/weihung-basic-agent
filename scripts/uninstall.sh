@@ -150,12 +150,14 @@ fi
 prune_managed_links "$TARGET_HOME/.agents/skills"
 prune_managed_links "$TARGET_HOME/.pi/agent/flows"
 rmdir "$TARGET_HOME/.pi/agent/flows" 2>/dev/null || true
+prune_managed_links "$TARGET_HOME/.pi/agent/agents"
 if [[ -L "$TARGET_HOME/.pi/agent/rules" && "$(readlink "$TARGET_HOME/.pi/agent/rules")" == "$REPO_ROOT/rules" ]]; then
   restore_or_remove "$TARGET_HOME/.pi/agent/rules"
 fi
 if [[ -L "$TARGET_HOME/.pi/agent/agents" && "$(readlink "$TARGET_HOME/.pi/agent/agents")" == "$REPO_ROOT/agents" ]]; then
   restore_or_remove "$TARGET_HOME/.pi/agent/agents"
 fi
+if [[ ! -L "$TARGET_HOME/.pi/agent/agents" ]]; then rmdir "$TARGET_HOME/.pi/agent/agents" 2>/dev/null || true; fi
 
 "$PYTHON" "$REPO_ROOT/scripts/pi-target.py" uninstall "${pi_args[@]}"
 

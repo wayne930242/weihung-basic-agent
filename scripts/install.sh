@@ -32,6 +32,7 @@ Usage: bash scripts/install.sh [--home PATH] [--force] [--skip-external] [--over
 
 Installs this repository's pi setup:
   - ~/.pi/agent/flows/*.yaml   links to pi/flows/ from this checkout and its overlay
+  - ~/.pi/agent/agents/*.md    links to the overlay's pi/agents/ (its own subagent roles)
   - ~/.agents/skills/*/        links to skills/ (and the overlay's skills/)
   - ~/.pi/agent/rules          link to rules/
   - removes the retired ~/.pi/agent/agents link to agents/ (pi-straw-boss ships the roles)
@@ -378,6 +379,20 @@ if [[ -L "$TARGET_HOME/.pi/agent/agents" && "$retired_agents" == */agents ]] \
   rm "$TARGET_HOME/.pi/agent/agents"
   log "Removed retired $TARGET_HOME/.pi/agent/agents"
 fi
+
+# The overlay's own subagent roles; pi-straw-boss ships the shared ones.
+role_dest="$TARGET_HOME/.pi/agent/agents"
+role_names=()
+if [[ -n "$OVERLAY_ROOT" ]]; then
+  for source in "$OVERLAY_ROOT"/pi/agents/*.md; do
+    [[ -f "$source" ]] || continue
+    role_names+=("${source##*/}")
+  done
+fi
+prune_managed_entries "$role_dest" ${role_names[@]+"${role_names[@]}"}
+for name in ${role_names[@]+"${role_names[@]}"}; do
+  install_link "$OVERLAY_ROOT/pi/agents/$name" "$role_dest/$name"
+done
 
 install_codebase_memory_mcp
 
