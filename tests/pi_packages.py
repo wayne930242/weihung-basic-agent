@@ -93,7 +93,7 @@ class MonitorSwitchTests(unittest.TestCase):
             self.assertEqual(self.monitors(), [self.replacement])
             self.assertEqual(anchorloop_entries(installed), [ANCHORLOOP_ENTRY])
             self.assertEqual([p for p in installed if packages.package_id(p, self.agent) == "npm:pi-todo-ledger"],
-                             ["npm:pi-todo-ledger@0.22.1"])
+                             ["npm:pi-todo-ledger@0.22.2"])
         run_script("uninstall.sh", self.home, "--skip-external")
         self.assertEqual(json.loads(self.settings.read_text())["packages"], [original])
 
@@ -841,7 +841,7 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue((home / ".pi/agent/skills/pi-skills").is_symlink())
                 self.assertTrue((home / ".agents/skills/statechart/SKILL.md").is_file())
                 steps.install(home, skip_external=False, force=False, profile="unattended")
-            self.assertIn("npm:cc-safety-net@2.10.2", removed)
+            self.assertIn("npm:cc-safety-net@2.10.3", removed)
             self.assertNotIn("npm:pi-robot-hand@0.8.1", json.loads(settings.read_text())["packages"])
             self.assert_ttt_without_pi_skills(home)
 

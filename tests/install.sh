@@ -135,7 +135,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert registry and all("@" in name[1:] for name in registry), registry
     assert {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["themes/catppuccin-mocha.json"]} in settings["packages"], settings
     todo_ledger, = [pin for pin in PACKAGES if isinstance(pin, str) and pin.startswith("npm:pi-todo-ledger@")]
-    assert todo_ledger in sources and "npm:cc-safety-net@2.10.2" in sources, sources
+    assert todo_ledger in sources and "npm:cc-safety-net@2.10.3" in sources, sources
     assert not any(s.startswith("npm:@juicesharp/rpiv-todo@") for s in sources), sources
     assert "npm:pi-codex-image-gen@0.3.4" in sources and "npm:pi-web-access@0.49.0" in sources, sources
     robot_hand, = [pin for pin in PACKAGES if isinstance(pin, str) and pin.startswith("npm:pi-robot-hand@")]
@@ -155,7 +155,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert settings["terminal"]["showTerminalProgress"] is True, settings
     assert settings["terminal"]["images"] == "kitty", settings
     assert settings["compaction"] == {"modelOverrides": COMPACTION_OVERRIDES}, settings
-    assert "powerline" not in settings and "npm:pi-open-tui@0.4.10" in settings["packages"], settings
+    assert "powerline" not in settings and "npm:pi-open-tui@0.5.1" in settings["packages"], settings
     mcp = json.loads((home / ".pi/agent/mcp-adapter.json").read_text())
     assert mcp["settings"] == {"hostConfigDiscovery": "on", "namespaceProxyTools": False}, mcp
     assert mcp["mcpServers"]["codebase-memory-mcp"] == {"command": str(home.resolve() / ".local/bin/codebase-memory-mcp")}, mcp

@@ -2,7 +2,7 @@
 
 BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@c9d71416d17b9c5c8dc7b0e6cc40ed9e79cf13dc"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
-CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.4"
+CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.5"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
 PINNED_GIT = {BRIDGE_SOURCE.partition("@")[0]: BRIDGE_SOURCE}
 # Versioned specs keep every machine on the same release; `pi update` skips them, so bump them here.
@@ -55,15 +55,15 @@ PACKAGES = [
     "npm:pi-intercom@0.19.0",
     "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
-    "npm:pi-todo-ledger@0.22.1",
+    "npm:pi-todo-ledger@0.22.2",
     THEME_PACKAGE,
-    "npm:pi-open-tui@0.4.10",
+    "npm:pi-open-tui@0.5.1",
     QUOTAS_SOURCE,
     # auto-thinking: Jev picks the thinking level per prompt (Claude sessions once, at the first prompt); `/auto-thinking on|off`.
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.3.0",
-    "npm:cc-safety-net@2.10.2",
+    "npm:cc-safety-net@2.10.3",
     "npm:pi-codex-image-gen@0.3.4",
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
@@ -82,7 +82,7 @@ PACKAGES = [
     "npm:pi-team-work@0.7.0",
     "npm:@narumitw/pi-goal@0.58.4",
     # Named provider OAuth accounts (several Codex logins, like cc switch for Claude); switching is manual, never automatic rotation.
-    "npm:@narumitw/pi-accounts@0.54.15",
+    "npm:@narumitw/pi-accounts@0.54.16",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.49.0",
     # Directory layers: a trusted folder with .pi/layer.json gives its skills, prompts, context, path-scoped rules and MCP servers
