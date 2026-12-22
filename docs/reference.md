@@ -221,10 +221,12 @@ After changing the policy, rerun the installer and reload pi.
 | Session | Start | Default summary models, in order | Requested output cap per call | If no usable draft is ready at the native threshold |
 |---|---:|---|---:|---|
 | Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 | Astra writes the short summary then. |
-| The three 1M Claude models above | 440,000 | `claude-bridge/claude-opus-5-6` only | 12,288 | Pi runs ordinary compaction without waiting for the draft. |
+| The three 1M Claude models above | 420,000 | `claude-bridge/claude-opus-5-6` only | 12,288 | Pi runs ordinary compaction without waiting for the draft. |
 
 Pi keeps the original tail and all later messages when it applies a draft.
-Manual compaction and overflow recovery still use pi’s own summaries.
+Manual compaction and overflow recovery discard the draft and use pi’s own summaries.
+For the three Claude models, idle compaction above 300,000 tokens counts as manual because it calls `ctx.compact()`.
+The Claude bridge does not forward the requested output cap, so the 90-second timeout is the effective limit on each background attempt.
 The extension skips unavailable models and oversized requests, and tries the next configured model after an error, incomplete output or a 90-second timeout.
 
 In `~/.pi/agent/astra-compaction.json`, `models` replaces the default list **for both session types**.

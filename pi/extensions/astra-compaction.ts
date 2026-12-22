@@ -78,8 +78,9 @@ export default function astraCompaction(pi: ExtensionAPI): void {
     }
     if (reason !== "threshold" || !isAstra(model)) {
       drafts.discard();
+      // Idle ctx.compact() uses the manual lifecycle, including its failure event.
+      if (reason !== "threshold" && (isAstra(model) || isMillionClaude(model))) native++;
       if (isAstra(model)) {
-        native++;
         // Recovery owns its own cut and retry. Yield to it, never cancel it.
         active?.cancel.abort();
         if (active) await active.done;

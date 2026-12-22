@@ -246,6 +246,7 @@ for (const provider of ["openai-codex", "openai"]) {
     assert.equal(opts.maxRetries, 2);
     assert.equal(opts.maxRetryDelayMs, 3456);
     assert.equal(opts.reasoning, "high");
+    assert.equal(opts.maxTokens, undefined, "Astra foreground uses Pi's output budget");
     assert.equal(opts.cacheRetention, "none");
     assert.notEqual(opts.sessionId, sm.getSessionId());
     const result = summaries().at(-1);
@@ -508,26 +509,30 @@ const opus = "claude-opus-5-6";
 async function claudeSession(t, id, mode, config) {
   const host = await offlineSession(t, bridge, event => {
     if (mode === "stale") event.preparation.messagesToSummarize.shift();
+    if (mode === "aborted") event.signal = AbortSignal.abort();
+    // Change ancestry without changing the input that fits() compares.
+    if (mode === "moved") host.session.sessionManager.appendMessage(user("later instruction"));
   }, {
-    model: candidate(id, 1_000_000), reserve: 500_000, config,
+    model: candidate(id, mode === "smaller" ? 900_000 : 1_000_000), reserve: mode === "smaller" ? 400_000 : 500_000, config,
     peers: id === opus ? [candidate(haiku)] : [candidate(haiku), candidate(opus, 1_000_000)],
     providers: { [codex]: providers[codex] },
   });
   const { session, faux, reply } = host;
-  let tokens = 439_999;
-  t.mock.method(session, "getContextUsage", () => ({ tokens, contextWindow: 1_000_000 }));
+  let tokens = 419_999;
+  t.mock.method(session, "getContextUsage", () => ({ tokens, contextWindow: session.model.contextWindow }));
   faux.setResponses([reply("start"), reply("waiting")]);
   await session.prompt("remember this decision");
   await session.prompt(retained);
   await setImmediate();
-  assert.equal(faux.state.callCount, 2, "no draft at 439,999");
-  tokens = 440_000;
+  assert.equal(faux.state.callCount, 2, "no draft at 419,999");
+  tokens = 420_000;
   return host;
 }
 
 for (const [id, mode] of [[opus, "ready"], ["claude-opus-5-5", "ready"], ["claude-sonnet-5-5", "ready"],
-  [opus, "pending"], [opus, "failed"], [opus, "stale"], [opus, "override"], [opus, "disabled"]]) {
-  test(`1M ${id} ${mode}: draft at 440K or one native summary`, { timeout: 5000 }, async t => {
+  [opus, "pending"], [opus, "failed"], [opus, "stale"], [opus, "override"], [opus, "disabled"],
+  [opus, "manual"], [opus, "overflow"], [opus, "aborted"], [opus, "moved"], [opus, "smaller"], ["claude-opus-9", "unlisted"]]) {
+  test(`Claude ${id} ${mode}: draft at 420K or one native summary`, { timeout: 5000 }, async t => {
     const config = mode === "override" ? { models: [`${codex}/${luna}`] } : mode === "disabled" ? { enabled: false } : undefined;
     const { session, faux, background, reply, summaries } = await claudeSession(t, id, mode, config);
     const calls = [];
@@ -542,15 +547,72 @@ for (const [id, mode] of [[opus, "ready"], ["claude-opus-5-5", "ready"], ["claud
     try {
       await session.prompt("continue");
       await setImmediate();
-      assert.deepEqual(calls, mode === "disabled" ? [] : [[mode === "override" ? luna : opus, 12_288]]);
+      const skip = ["disabled", "smaller", "unlisted"].includes(mode);
+      assert.deepEqual(calls, skip ? [] : [[mode === "override" ? luna : opus, 12_288]]);
       faux.setResponses([reply("native")]);
-      await threshold(session);
+      if (mode === "manual") await session.compact();
+      else if (mode === "overflow") await session._runAutoCompaction("overflow", false);
+      else await threshold(session);
       const ready = ["ready", "override"].includes(mode);
       assert.deepEqual(summaries().map(e => [e.summary, !!e.fromHook]), [[ready ? "draft" : "native", ready]]);
       assert.equal(faux.state.callCount + background[codex].state.callCount, 3 + calls.length + Number(!ready));
+      if (mode === "moved" || mode === "aborted") {
+        span({ session, reply });
+        faux.setResponses([reply("continue"), draft]);
+        await session.prompt("next");
+        await setImmediate();
+        assert.equal(calls.length, 2, "a skipped threshold must not lock future drafts");
+      }
     } finally { release.resolve(); }
   });
 }
+
+for (const reason of ["manual", "overflow"]) {
+  for (const outcome of ["success", "failed", "aborted"]) {
+    test(`Claude: no draft during ${reason}, resumes after ${outcome}`, { timeout: 5000 }, async t => {
+      const host = await claudeSession(t, opus);
+      const { session, faux, reply, summaries, branch } = host;
+      const leaf = branch().at(-1);
+      const drafts = [];
+      const draft = () => { drafts.push("draft"); return reply("draft"); };
+      faux.setResponses([async () => {
+        // Replay a completed tool boundary while Pi is awaiting the native provider.
+        await session.extensionRunner.emitBoundary({
+          type: "turn_end", message: leaf.message, messageEntryId: leaf.id, toolResultEntryIds: [], outcome: "completed",
+        }, () => session.sessionManager.buildSessionProjection());
+        await setImmediate();
+        if (outcome === "aborted") session.abortCompaction();
+        return outcome === "failed" ? failed(reply) : reply("native");
+      }, draft]);
+      if (reason === "overflow") await session._runAutoCompaction(reason, false);
+      else if (outcome === "success") await session.compact();
+      else await assert.rejects(session.compact());
+      assert.equal(faux.state.callCount, 3, "only the two prompts and native summary");
+      assert.equal(summaries().length, Number(outcome === "success"));
+      span(host);
+      faux.setResponses([reply("continue"), draft]);
+      await session.prompt("next");
+      await setImmediate();
+      assert.deepEqual(drafts, ["draft"], "native completion releases the guard");
+    });
+  }
+}
+
+test("Astra only starts drafting at 200K", async t => {
+  const { session, faux, reply, background } = await backgroundSession(t);
+  let tokens = 199_999;
+  t.mock.method(session, "getContextUsage", () => ({ tokens, contextWindow: 272_000 }));
+  background[bridge].setResponses([reply("draft")]);
+  faux.setResponses([reply("start"), reply("waiting"), reply("ready")]);
+  await session.prompt("remember this decision");
+  await session.prompt(retained);
+  await setImmediate();
+  assert.equal(background[bridge].state.callCount, 0);
+  tokens++;
+  await session.prompt("continue");
+  await setImmediate();
+  assert.equal(background[bridge].state.callCount, 1);
+});
 
 test("Astra: background stays off the critical path; one checkpoint keeps the tail and late child", { timeout: 5000 }, async (t) => {
   const starts = [];
@@ -573,6 +635,7 @@ test("Astra: background stays off the critical path; one checkpoint keeps the ta
     assert.doesNotMatch(text, /keep this tail/);
     assert.equal(opts.cacheRetention, "none");
     assert.equal(opts.reasoning, undefined);
+    assert.equal(opts.maxTokens, 4096);
     assert.equal(session.model.id, "gpt-6.3-astra");
     faux.setResponses([reply("still running")]);
     await session.prompt("continue while waiting");

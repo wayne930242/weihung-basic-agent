@@ -94,7 +94,7 @@ export function background(pi: ExtensionAPI) {
       || event.entries.some(e => e.type === "context_edit" || e.type === "compaction")) return discard();
     if (event.outcome !== "completed" || routes?.length === 0) return;
     const claude = isMillionClaude(model);
-    const startTokens = claude ? 440_000 : 200_000;
+    const startTokens = claude ? 420_000 : 200_000;
     const tokens = ctx.getContextUsage()?.tokens;
     if (tokens == null || !Number.isFinite(tokens) || tokens < startTokens) return;
     const settings = SettingsManager.inMemory(pi.getSettings()).getCompactionSettings(model);
