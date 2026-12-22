@@ -135,6 +135,27 @@ class ConfigTests(unittest.TestCase):
 
 
 
+class DefaultModelTests(unittest.TestCase):
+    def test_install_fills_or_moves_its_own_default_and_keeps_the_users_choice(self) -> None:
+        old = {"defaultProvider": "claude-bridge", "defaultModel": "claude-opus-5-5"}
+        mine = {"defaultProvider": "openai-codex", "defaultModel": "gpt-6.3-astra"}
+        cases = (({}, {}, configs.DEFAULT_MODEL, {}),
+                 (configs.DEFAULT_MODEL, {}, configs.DEFAULT_MODEL, configs.DEFAULT_MODEL),
+                 (old, {"installed_default_model": old, "previous_default_model": {}}, configs.DEFAULT_MODEL, {}),
+                 (old, {}, old, old),
+                 (mine, {"installed_default_model": old, "previous_default_model": {}}, mine, mine))
+        for before, state, installed, restored in cases:
+            with self.subTest(before=before, state=state), tempfile.TemporaryDirectory() as directory:
+                ctx = configs.Context(Path(directory), deepcopy(state))
+                ctx.agent_dir.mkdir(parents=True)
+                ctx.settings_path.write_text(json.dumps({**before, "other": 1}))
+                for _ in range(2):
+                    configs.apply_default_model(ctx)
+                    self.assertEqual(json.loads(ctx.settings_path.read_text()), {**installed, "other": 1})
+                configs.restore_default_model(ctx)
+                self.assertEqual(json.loads(ctx.settings_path.read_text()), {**restored, "other": 1})
+
+
 class CompactionTests(unittest.TestCase):
     astra = "openai-codex/gpt-6.3-astra"
     opus = "claude-bridge/claude-opus-5-6"

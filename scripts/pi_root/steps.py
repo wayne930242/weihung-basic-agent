@@ -27,6 +27,7 @@ STEPS = (
     Step("claude-bridge", configs.apply_claude_bridge, configs.restore_claude_bridge),
     Step("computer-use", configs.retire_computer_use, configs.restore_computer_use),
     Step("ui", configs.apply_ui, configs.restore_ui),
+    Step("default-model", configs.apply_default_model, configs.restore_default_model),
     Step("herdr-models", configs.apply_herdr_models, configs.restore_herdr_models),
     Step("overlay-models", configs.apply_overlay_models, configs.restore_overlay_models),
     Step("overlay-mcp", configs.apply_overlay_servers, configs.restore_overlay_servers),

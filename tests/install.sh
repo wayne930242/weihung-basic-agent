@@ -146,7 +146,8 @@ with tempfile.TemporaryDirectory() as directory:
     assert "npm:@narumitw/pi-goal@0.58.4" in sources, sources
     assert {"source": CLAUDE_RULES_SOURCE, "extensions": ["extensions/claude-rules.ts"]} in settings["packages"], settings
     assert not any(s.startswith("npm:pi-todo@") or "pi-curated-themes" in s for s in sources), sources
-    assert not {"defaultProvider", "defaultModel", "defaultThinkingLevel", "enabledModels"} & set(settings), settings
+    assert (settings["defaultProvider"], settings["defaultModel"]) == ("claude-bridge", "claude-opus-5-6"), settings
+    assert not {"defaultThinkingLevel", "enabledModels"} & set(settings), settings
     assert settings["theme"] == "catppuccin-mocha", settings
     assert "enableInstallTelemetry" not in settings, settings
     assert settings["editorPaddingX"] == 1, settings

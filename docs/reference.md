@@ -252,7 +252,7 @@ Retired compaction packages (removed on install; uninstall restores prior user e
 
 | File | Keys |
 |---|---|
-| `~/.pi/agent/settings.json` | `packages`, `theme`, `editorPaddingX`, `collapseChangelog`, `terminal.showTerminalProgress`, `compaction.modelOverrides[provider/model].reserveTokens` |
+| `~/.pi/agent/settings.json` | `packages`, [`defaultProvider`, `defaultModel`](#models), `theme`, `editorPaddingX`, `collapseChangelog`, `terminal.showTerminalProgress`, `compaction.modelOverrides[provider/model].reserveTokens` |
 | `~/.pi/agent/herdr-agents/config.json` | [`models`](#models), `panes.mode` (`split`), `panes.direction` (`right`) |
 | `~/.pi/agent/mcp-adapter.json` | `settings.hostConfigDiscovery`, `settings.namespaceProxyTools`, `mcpServers.codebase-memory-mcp` |
 
@@ -312,7 +312,8 @@ Move the edit into the source file or rerun with `--force` to replace it.
 After installing changed routes, reload pi.
 Thinking levels are set per dispatch, not in configuration.
 
-pi's own default model and thinking level stay in `~/.pi/agent/settings.json` (`defaultProvider`, `defaultModel`, `defaultThinkingLevel`, `enabledModels`), managed by hand.
+On both profiles the installer sets pi's own default model to `claude-bridge/claude-opus-5-6` (`defaultProvider`, `defaultModel` in `~/.pi/agent/settings.json`) when none is set, and moves it at an upgrade only from the default an earlier install set. A model you chose stays.
+`defaultThinkingLevel` and `enabledModels` are managed by hand.
 A nonempty `enabledModels` also scopes subagents: a routed model outside it is dropped from the catalog and refused at dispatch, so add a new model there when it enters the models file.
 
 There is no model strategy profile or tier role any more; the installer removes the tier roles and marker keys an earlier install left behind.

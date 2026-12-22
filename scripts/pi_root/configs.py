@@ -13,6 +13,9 @@ from .managed import record_keys, remember_keys, restore_keys, restore_nested, r
 from . import unattended
 from .paths import CLAUDE_BRIDGE_CONFIG, COMPUTER_USE_CONFIG, HERDR_MODELS, HERDR_MODELS_UNATTENDED, LENS_CONFIG, OPEN_TUI_CONFIG, RETIRED_ROLES_DIR, ROOT, overlay_root
 
+# pi's own default model. `/model` and the user own the choice: install fills it in when unset and moves it only from the
+# default an earlier install left.
+DEFAULT_MODEL = {"defaultProvider": "claude-bridge", "defaultModel": "claude-opus-5-6"}
 UI_SETTINGS = {"theme": "catppuccin-mocha", "editorPaddingX": 1, "collapseChangelog": True}
 # pi 1.7.0 removed install telemetry and its setting; apply_ui gives back the `false` an earlier install wrote.
 RETIRED_UI_SETTINGS = ("enableInstallTelemetry",)
@@ -69,6 +72,29 @@ def apply_ui(ctx: Context) -> None:
     record_keys(state, "ui_settings", settings, UI_SETTINGS)
     state["installed_terminal"] = deepcopy(settings["terminal"])
     state["installed_panes"] = deepcopy(config["panes"])
+
+
+def apply_default_model(ctx: Context) -> None:
+    settings = read_json(ctx.settings_path)
+    current = {key: settings.get(key) for key in DEFAULT_MODEL}
+    unset = all(value is None for value in current.values())
+    if not unset and current not in (DEFAULT_MODEL, ctx.state.get("installed_default_model")):
+        return
+    ctx.state.setdefault("previous_default_model", {key: settings[key] for key in DEFAULT_MODEL if key in settings})
+    settings.update(DEFAULT_MODEL)
+    write_json(ctx.settings_path, settings)
+    ctx.state["installed_default_model"] = dict(DEFAULT_MODEL)
+
+
+def restore_default_model(ctx: Context) -> None:
+    installed = ctx.state.get("installed_default_model")
+    settings = read_json(ctx.settings_path)
+    if installed is None or {key: settings.get(key) for key in DEFAULT_MODEL} != installed:
+        return
+    for key in DEFAULT_MODEL:
+        del settings[key]
+    settings.update(ctx.state["previous_default_model"])
+    write_json(ctx.settings_path, settings)
 
 
 def restore_ui(ctx: Context) -> None:
