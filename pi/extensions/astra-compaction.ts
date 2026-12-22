@@ -65,7 +65,11 @@ export default function astraCompaction(pi: ExtensionAPI): void {
   });
   pi.on("model_select", drafts.discard);
   pi.on("session_tree", drafts.discard);
-  pi.on("agent_settled", event => { if (event.aborted) drafts.discard(); });
+  pi.on("agent_settled", (event, ctx) => {
+    if (event.aborted) drafts.discard();
+    // Overlapping manual compactions can lose an end event. Only idle proves both finished.
+    if (ctx.isIdle()) native = 0;
+  });
 
   pi.on("session_before_compact", async (event, ctx) => {
     const { reason, signal, preparation } = event;

@@ -75,6 +75,7 @@ export function background(pi: ExtensionAPI) {
       if (!fits(pending.snap, entries, result.summary, model.contextWindow - settings.reserveTokens, preparation)) return;
       const astraRewrite = {
         v: 1, reason: "threshold", phase: "complete", elapsedMs, backgroundModel, tokensBefore,
+        ...(draftProfile(model).prompt === "native" ? { nativePrompt: true } : {}),
         summaryChars: result.summary.length, inputTokens: result.usage?.input,
       };
       return { ...result, tokensBefore, details: { ...result.details, astraRewrite } };

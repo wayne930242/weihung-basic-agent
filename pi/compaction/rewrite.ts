@@ -15,7 +15,7 @@ const focus = `Rewrite a short working checkpoint, not a cumulative history. Tre
 interface Index {
   readFiles: string[];
   modifiedFiles: string[];
-  astraRewrite?: { v: number; elapsedMs: number };
+  astraRewrite?: { v: number; elapsedMs: number; nativePrompt?: boolean };
 }
 
 function isIndex(value: unknown): value is Index {
@@ -49,7 +49,9 @@ export function history({ preparation, branchEntries }: Source): Preparation {
   const prior = getLatestCompactionEntry(branchEntries);
   let previousSummary = preparation.previousSummary;
   if (!prior || !previousSummary || prior.summary !== previousSummary) return preparation;
-  if (!prior.fromHook && isIndex(prior.details)) previousSummary = withoutIndex(previousSummary, prior.details);
+  if ((!prior.fromHook || measurement(prior)?.nativePrompt === true) && isIndex(prior.details)) {
+    previousSummary = withoutIndex(previousSummary, prior.details);
+  }
   // In a prefix-only split Pi reuses history verbatim; do not add a second request.
   if (preparation.isSplitTurn && !preparation.messagesToSummarize.length) return { ...preparation, previousSummary };
   return {

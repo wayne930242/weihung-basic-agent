@@ -515,7 +515,10 @@ async function claudeSession(t, id, mode, config) {
   }, {
     model: candidate(id, mode === "smaller" ? 900_000 : 1_000_000), reserve: mode === "smaller" ? 400_000 : 500_000, config,
     peers: id === opus ? [candidate(haiku)] : [candidate(haiku), candidate(opus, 1_000_000)],
-    providers: { [codex]: [{ ...candidate(luna, mode === "tight" ? 24_001 : 500_000), reasoning: true, maxTokens: 24_000 }] },
+    providers: { [codex]: [
+      { ...candidate(luna, mode === "tight" ? 24_001 : 500_000), reasoning: true, maxTokens: 24_000 },
+      candidate("gpt-6.3-astra", 272_000),
+    ] },
   });
   const { session, faux, reply } = host;
   if (mode === "update") {
@@ -631,6 +634,54 @@ test("Claude: keep a pending draft through 90s and abort at 180s", async t => {
   } finally { release.resolve(); }
 });
 
+test("a Claude draft keeps its index but a subsequent Astra rewrite omits the suffix", async t => {
+  const host = await claudeSession(t, opus, "update");
+  const { session, faux, reply, background, summaries } = host;
+  faux.setResponses([reply("continue"), reply("checkpoint")]);
+  await session.prompt("continue");
+  await setImmediate();
+  await threshold(session);
+  const prior = summaries().at(-1);
+  assert.equal(prior.summary, "checkpoint\n\n<read-files>\nprior.ts\n</read-files>");
+  assert.deepEqual(prior.details.readFiles, ["prior.ts"]);
+  await session.setModel(background[codex].getModel("gpt-6.3-astra"));
+  span(host);
+  let prompt;
+  background[codex].setResponses([context => { prompt = request(context); return reply("rewritten"); }]);
+  await threshold(session);
+  assert.match(prompt, /checkpoint/);
+  assert.ok(!prompt.includes("prior.ts"), "index leaked into Astra's prompt");
+  assert.deepEqual(summaries().at(-1).details.readFiles, ["prior.ts", "private-path"]);
+});
+
+test("after overlapping compact() calls a settled turn unlocks Claude drafts and Astra thresholds", { timeout: 5000 }, async t => {
+  const host = await claudeSession(t, opus);
+  const { session, faux, reply, background, summaries } = host;
+  // Both calls enter before the first sets Pi's shared manual abort controller.
+  const release = Promise.withResolvers();
+  faux.setResponses([reply("idle"), async () => { await release.promise; return reply("manual"); }]);
+  const idle = session.compact();
+  const manual = session.compact("manual");
+  try { await idle; } finally { release.resolve(); }
+  // Pi 1.11 can lose both end events when its second call finds the controller cleared.
+  await Promise.allSettled([manual]);
+  assert.ok(session.isIdle);
+  span(host);
+  faux.setResponses([reply("settled"), reply("continue"), reply("draft"), reply("unexpected native")]);
+  await session.prompt("settle");
+  await session.prompt("next");
+  await setImmediate();
+  assert.equal(faux.state.callCount, 7, "two prompts, two compact calls, two more prompts and a Claude draft");
+  await threshold(session);
+  assert.match(summaries().at(-1).summary, /^draft\b/);
+  assert.equal(summaries().at(-1).fromHook, true);
+  await session.setModel(background[codex].getModel("gpt-6.3-astra"));
+  span(host);
+  background[codex].setResponses([reply("Astra rewrite")]);
+  await threshold(session);
+  assert.equal(summaries().at(-1).summary, "Astra rewrite");
+});
+
 for (const reason of ["manual", "overflow"]) {
   for (const outcome of ["success", "failed", "aborted"]) {
     test(`Claude: no draft during ${reason}, resumes after ${outcome}`, { timeout: 5000 }, async t => {
@@ -640,6 +691,8 @@ for (const reason of ["manual", "overflow"]) {
       const drafts = [];
       const draft = () => { drafts.push("draft"); return reply("draft"); };
       faux.setResponses([async () => {
+        assert.equal(session.isIdle, false);
+        await session.extensionRunner.emit({ type: "agent_settled", aborted: false });
         // Replay a completed tool boundary while Pi is awaiting the native provider.
         await session.extensionRunner.emitBoundary({
           type: "turn_end", message: leaf.message, messageEntryId: leaf.id, toolResultEntryIds: [], outcome: "completed",
