@@ -43,10 +43,14 @@ install_removes_retired_agents_link() {
   mkdir -p "$fake_home/.pi/agent"
   ln -s "$REPO_ROOT/agents" "$fake_home/.pi/agent/agents"
   run_install "$fake_home" >/dev/null
-  assert_absent "$fake_home/.pi/agent/agents"
+  [[ ! -L "$fake_home/.pi/agent/agents" ]] || fail "expected the retired agents link removed"
+  assert_symlink_target "$fake_home/.pi/agent/agents/pretraining-worker.md" "$REPO_ROOT/pi/agents/pretraining-worker.md"
+  rm -r "$fake_home/.pi/agent/agents"
   ln -s "$temp_dir/moved-checkout/agents" "$fake_home/.pi/agent/agents"
   run_install "$fake_home" >/dev/null
-  assert_absent "$fake_home/.pi/agent/agents"
+  [[ ! -L "$fake_home/.pi/agent/agents" ]] || fail "expected the retired agents link removed"
+  assert_symlink_target "$fake_home/.pi/agent/agents/pretraining-worker.md" "$REPO_ROOT/pi/agents/pretraining-worker.md"
+  rm -r "$fake_home/.pi/agent/agents"
   mkdir -p "$temp_dir/user/agents"
   ln -s "$temp_dir/user/agents" "$fake_home/.pi/agent/agents"
   run_install "$fake_home" >/dev/null
@@ -69,7 +73,9 @@ fresh_install_creates_expected_links() {
     assert_symlink_target "$fake_home/.agents/skills/$name" "$REPO_ROOT/skills/$name"
   done
   assert_symlink_target "$fake_home/.pi/agent/rules" "$REPO_ROOT/rules"
-  assert_absent "$fake_home/.pi/agent/agents"
+  [[ ! -L "$fake_home/.pi/agent/agents" ]] || fail "expected the retired agents link removed"
+  assert_symlink_target "$fake_home/.pi/agent/agents/pretraining-worker.md" "$REPO_ROOT/pi/agents/pretraining-worker.md"
+  rm -r "$fake_home/.pi/agent/agents"
   [[ -f "$fake_home/.pi/agent/AGENTS.md" ]] || fail "expected generated pi instructions"
   # The literal tilde is the text the generated instructions contain, not a path to expand.
   # shellcheck disable=SC2088

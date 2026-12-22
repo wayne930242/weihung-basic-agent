@@ -141,6 +141,10 @@ Use one fresh-context `reviewer` when anchorloop's Review rule calls for one or 
 
 Carry bounded work on the session's own chain yourself; a coordinating session dispatches tasks independent of its chain in parallel. Brief by `agent-terse`, plus cwd, role and `solutionSpace`. A parallel writer gets its own worktree: create it with `git worktree add ~/.herdr/worktrees/<repo>/<branch>` and pass that path as `cwd`.
 
+## AI pretraining
+
+Dispatch all AI model pretraining work, research as well as hands-on work, to the `pretraining-worker` subagent: literature and method research, experiment design, data and tokenizer pipelines, training code, runs, checkpoints, evaluation and analysis. It runs on Astra (`openai-codex/gpt-6.3-astra`) only: omit `model`, never pass another model or a `task:` category, and use it instead of `scout`, `planner`, `worker` or `reviewer` for this work. If Astra is unavailable, report that and wait.
+
 ## Code discovery
 
 After edits, type-check with the project's own checker or build. Use `ast-grep` for structural search and rewrites, text search for prose, configuration, scripts, and exact literals.

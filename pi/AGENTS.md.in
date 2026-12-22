@@ -51,6 +51,10 @@ A GPT main uses pi-straw-boss to send its own code changes to a fresh `reviewer`
 
 Brief by `agent-terse`, plus cwd, role and `solutionSpace`. Give each parallel writer a separate `git worktree add ~/.herdr/worktrees/<repo>/<branch>` checkout as `cwd`.
 
+## AI pretraining
+
+Dispatch all AI model pretraining work, research as well as hands-on work, to the `pretraining-worker` subagent: literature and method research, experiment design, data and tokenizer pipelines, training code, runs, checkpoints, evaluation and analysis. It runs on Astra (`openai-codex/gpt-6.3-astra`) only: omit `model`, never pass another model or a `task:` category, and use it instead of `scout`, `planner`, `worker` or `reviewer` for this work. If Astra is unavailable, report that and wait.
+
 ## Code discovery
 
 Use `ast-grep` for structure, text search for prose, configs, scripts and exact literals. In a large project, search code through the `codebase-memory-mcp` server via `mcp` before grepping: index once, use graph search and call paths for symbols, callers and routes.

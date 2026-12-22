@@ -145,11 +145,22 @@ class OverlayTests(unittest.TestCase):
             env = {"WEIHUNG_OVERLAY": ""}
             run_script("install.sh", home, "--skip-external", "--overlay", str(overlay), env=env)
             self.assertEqual((links / role.name).readlink(), role)
+            basic_role = ROOT / "pi/agents/pretraining-worker.md"
+            self.assertEqual((links / basic_role.name).readlink(), basic_role)
+            self.assertIn("\nmodel: openai-codex/gpt-6.3-astra\n", basic_role.read_text())
+            self.assertIn("`pretraining-worker`", (home / ".pi/agent/AGENTS.md").read_text())
+            duplicate = role.with_name(basic_role.name)
+            duplicate.touch()
+            result = run_script("install.sh", home, "--skip-external", "--overlay", str(overlay), env=env, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("duplicate subagent role", result.stderr)
+            duplicate.unlink()
             run_script("install.sh", home, "--skip-external", "--no-overlay", env=env)
             self.assertFalse((links / role.name).is_symlink())
+            self.assertTrue((links / basic_role.name).is_symlink())
             run_script("install.sh", home, "--skip-external", "--overlay", str(overlay), env=env)
             run_script("uninstall.sh", home, "--skip-external", env=env)
-            self.assertFalse((links / role.name).is_symlink())
+            self.assertEqual([path.name for path in links.iterdir()], ["mine.md"])
             self.assertEqual((links / "mine.md").read_text(), "mine\n")
 
     def test_overlay_skills_and_instructions_install_and_uninstall(self):

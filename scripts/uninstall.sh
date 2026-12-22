@@ -150,7 +150,7 @@ fi
 prune_managed_links "$TARGET_HOME/.agents/skills"
 prune_managed_links "$TARGET_HOME/.pi/agent/flows"
 rmdir "$TARGET_HOME/.pi/agent/flows" 2>/dev/null || true
-prune_managed_links "$TARGET_HOME/.pi/agent/agents"
+prune_managed_links "$TARGET_HOME/.pi/agent/agents/"
 if [[ -L "$TARGET_HOME/.pi/agent/rules" && "$(readlink "$TARGET_HOME/.pi/agent/rules")" == "$REPO_ROOT/rules" ]]; then
   restore_or_remove "$TARGET_HOME/.pi/agent/rules"
 fi

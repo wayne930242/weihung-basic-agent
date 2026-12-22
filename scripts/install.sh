@@ -32,7 +32,7 @@ Usage: bash scripts/install.sh [--home PATH] [--force] [--skip-external] [--over
 
 Installs this repository's pi setup:
   - ~/.pi/agent/flows/*.yaml   links to pi/flows/ from this checkout and its overlay
-  - ~/.pi/agent/agents/*.md    links to the overlay's pi/agents/ (its own subagent roles)
+  - ~/.pi/agent/agents/*.md    links to pi/agents/ (subagent roles) from this checkout and its overlay
   - ~/.agents/skills/*/        links to skills/ (and the overlay's skills/)
   - ~/.pi/agent/rules          link to rules/
   - removes the retired ~/.pi/agent/agents link to agents/ (pi-straw-boss ships the roles)
@@ -358,6 +358,21 @@ for flow_root in "${flow_roots[@]}"; do
     flow_sources+=("$source")
   done
 done
+role_roots=("$REPO_ROOT/pi/agents")
+if [[ -n "$OVERLAY_ROOT" ]]; then role_roots+=("$OVERLAY_ROOT/pi/agents"); fi
+role_names=()
+role_sources=()
+for role_root in "${role_roots[@]}"; do
+  for source in "$role_root"/*.md; do
+    [[ -f "$source" ]] || continue
+    name="${source##*/}"
+    if is_in_list "$name" ${role_names[@]+"${role_names[@]}"}; then
+      fail "duplicate subagent role: $REPO_ROOT/pi/agents/$name and $source"
+    fi
+    role_names+=("$name")
+    role_sources+=("$source")
+  done
+done
 flow_dest="$TARGET_HOME/.pi/agent/flows"
 prune_managed_entries "$flow_dest" ${flow_names[@]+"${flow_names[@]}"}
 for source in ${flow_sources[@]+"${flow_sources[@]}"}; do
@@ -380,18 +395,11 @@ if [[ -L "$TARGET_HOME/.pi/agent/agents" && "$retired_agents" == */agents ]] \
   log "Removed retired $TARGET_HOME/.pi/agent/agents"
 fi
 
-# The overlay's own subagent roles; pi-straw-boss ships the shared ones.
+# Subagent roles beside the ones pi-straw-boss ships. The trailing slash lets the prune follow a user's own agents link.
 role_dest="$TARGET_HOME/.pi/agent/agents"
-role_names=()
-if [[ -n "$OVERLAY_ROOT" ]]; then
-  for source in "$OVERLAY_ROOT"/pi/agents/*.md; do
-    [[ -f "$source" ]] || continue
-    role_names+=("${source##*/}")
-  done
-fi
-prune_managed_entries "$role_dest" ${role_names[@]+"${role_names[@]}"}
-for name in ${role_names[@]+"${role_names[@]}"}; do
-  install_link "$OVERLAY_ROOT/pi/agents/$name" "$role_dest/$name"
+prune_managed_entries "$role_dest/" ${role_names[@]+"${role_names[@]}"}
+for source in ${role_sources[@]+"${role_sources[@]}"}; do
+  install_link "$source" "$role_dest/${source##*/}"
 done
 
 install_codebase_memory_mcp
