@@ -308,6 +308,8 @@ class HerdrModelsTests(unittest.TestCase):
                 run_script(install, home, "--skip-external")
                 self.assertEqual(json.loads(config.read_text())["models"], expected_host_models(models))
                 instructions = (home / ".pi/agent/AGENTS.md").read_text()
+                self.assertIn("`pretraining-worker`", instructions)
+                self.assertIn("It runs on Astra (`openai-codex/gpt-6.3-astra`) only", instructions)
                 dispatch = instructions.split("## Model and dispatch\n", 1)[1].split("\n## ", 1)[0]
                 self.assertIn("`task:docs` for technical documentation", dispatch)
                 self.assertIn("document audits", dispatch)

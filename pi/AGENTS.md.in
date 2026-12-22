@@ -41,6 +41,10 @@ Start processes that outlive the command (servers, watchers) with `MonitorCreate
 
 First read matching `~/.pi/agent/rules/`: `deployment.md` (deploy), `dependencies.md` (packages), `clean-architecture.md` (design/refactor), `ui-design.md` (UI), `browser.md` (automation), `presenting.md` (explanations, reports, confirmations), `system-dialogs.md` (Mac password, keychain, certificate or Touch ID prompts; e.g. private `docker pull`, `security`, `codesign`, interactive `sudo`), `session-rotation.md` (mains: todos, task changes, pickup), and `go.md`, `python.md`, `shell.md`, `typescript.md`, `markdown.md`.
 
+## Review
+
+After a green anchor, get one fresh-context review if anchorloop's Review rule or the user asks; else self-review.
+
 ## Model and dispatch
 
 pi-straw-boss `subagent` (`~/.pi/agent/herdr-agents/config.json`): omit `model` unless specified below or by the user.
@@ -54,8 +58,6 @@ pi-straw-boss `subagent` (`~/.pi/agent/herdr-agents/config.json`): omit `model` 
 
 Use `model: "claude-bridge/claude-fable-5-2"` only for genuinely hard forward-looking work with no known solution.
 Omit `thinking` (derived from `solutionSpace`) unless the user or `briefing-gpt-agents` sets it.
-
-After a green anchor, get one fresh-context review if anchorloop's Review rule or the user asks; else self-review.
 
 A GPT main sends its code to a fresh `reviewer` instead of self-reviewing and uses a Claude child (1M context) to summarize many files, long logs or large diffs.
 A 15–18 min `claude-bridge` stall notice can mask hours: check session `.jsonl` mtime and worktree commits before respawning.
