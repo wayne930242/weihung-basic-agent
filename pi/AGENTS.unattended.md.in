@@ -144,7 +144,7 @@ Omit `thinking` unless specified; the child derives it from `solutionSpace`.
 
 Use one fresh-context `reviewer` when anchorloop's Review rule calls for one or the brief asks for one.
 
-Carry bounded work on the session's own chain yourself; a coordinating session dispatches tasks independent of its chain in parallel. Brief by `agent-terse`, plus cwd, role and `solutionSpace`. A parallel writer gets its own worktree: create it with `git worktree add ~/.herdr/worktrees/<repo>/<branch>` and pass that path as `cwd`.
+Carry bounded work on the session's own chain yourself; a coordinating session dispatches tasks independent of its chain in parallel. Brief by `agent-terse` and `~/.pi/agent/rules/briefing.md`, plus cwd, role and `solutionSpace`. A parallel writer gets its own worktree: create it with `git worktree add ~/.herdr/worktrees/<repo>/<branch>` and pass that path as `cwd`.
 
 ## AI pretraining
 

@@ -39,11 +39,11 @@ Start processes that outlive the command (servers, watchers) with `MonitorCreate
 
 ## User rules
 
-First read matching `~/.pi/agent/rules/`: `deployment.md` (deploy), `dependencies.md` (packages), `clean-architecture.md` (design/refactor), `ui-design.md` (UI), `browser.md` (automation), `presenting.md` (explanations, reports, confirmations), `system-dialogs.md` (Mac password, keychain, certificate or Touch ID prompts; e.g. private `docker pull`, `security`, `codesign`, interactive `sudo`), `session-rotation.md` (mains: todos, task changes, pickup), and `go.md`, `python.md`, `shell.md`, `typescript.md`, `markdown.md`.
+First read matching `~/.pi/agent/rules/`: `deployment.md` (deploy), `dependencies.md` (packages), `clean-architecture.md` (design/refactor), `ui-design.md` (UI), `browser.md` (automation), `presenting.md` (explanations, reports, confirmations, handing over scripts), `system-dialogs.md` (Mac password, keychain, certificate or Touch ID prompts; e.g. private `docker pull`, `security`, `codesign`, interactive `sudo`), `session-rotation.md` (mains: todos, task changes, pickup), and `go.md`, `python.md`, `shell.md`, `typescript.md`, `markdown.md`.
 
 ## Review
 
-After a green anchor, get one fresh-context review if anchorloop's Review rule or the user asks; else self-review.
+After a green anchor, get one fresh-context review if anchorloop's Review rule or the user asks; else self-review. Finish it and its P0/P1 fixes before replying to an external PR's maintainer.
 
 ## Model and dispatch
 
@@ -63,7 +63,7 @@ A GPT main sends its code to a fresh `reviewer` instead of self-reviewing and us
 A 15–18 min `claude-bridge` stall notice can mask hours: check session `.jsonl` mtime and worktree commits before respawning.
 Launch at most 3–4 subagents per message.
 
-Brief by `agent-terse`, plus cwd, role and `solutionSpace`. Give each parallel writer a separate `git worktree add ~/.herdr/worktrees/<repo>/<branch>` checkout as `cwd`.
+Brief by `agent-terse` and `~/.pi/agent/rules/briefing.md`, plus cwd, role and `solutionSpace`. Give each parallel writer a separate `git worktree add ~/.herdr/worktrees/<repo>/<branch>` checkout as `cwd`.
 
 ## AI pretraining
 

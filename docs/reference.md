@@ -283,7 +283,7 @@ Other keys in these files stay as the user wrote them.
 The installer generates `~/.pi/agent/AGENTS.md` from the profile template, the selected browser instructions and any Orca or overlay additions.
 Edit [pi/AGENTS.md.in](../pi/AGENTS.md.in) for the default profile and rerun the installer. It covers language, work routing through skills, dispatch in Herdr, code discovery through LSP, ast-grep, and codebase-memory, and verification. It names the pi-straw-boss roles but no model: models live in pi and `~/.pi/agent/herdr-agents/config.json`.
 
-The files in [rules/](rules/) (deployment, dependencies, clean architecture, UI design, browser automation, presenting, Mac system dialogs, session rotation, and Go, Python, shell, TypeScript, and Markdown conventions) are not loaded into every session. The instructions list each file with the work it covers, and pi reads the matching file from `~/.pi/agent/rules/` before that work. A new rule file needs its entry in that list.
+The files in [rules/](rules/) (deployment, dependencies, clean architecture, UI design, browser automation, presenting, Mac system dialogs, session rotation, worker briefs, and Go, Python, shell, TypeScript, and Markdown conventions) are not loaded into every session. The instructions list each file with the work it covers, and pi reads the matching file from `~/.pi/agent/rules/` before that work. A new rule file needs its entry in that list.
 
 ## Antigravity CLI
 
