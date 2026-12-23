@@ -202,6 +202,7 @@ For Astra and Sol, the installer follows the [Codex rule][codex-compaction]: 90%
 |---|---:|---:|---:|
 | `claude-bridge/claude-opus-5-6` | 1,000,000 | 300,000 | 400,000 |
 | `claude-bridge/claude-opus-5-5` | 1,000,000 | 300,000 | 400,000 |
+| `claude-bridge/claude-sonnet-5-6` | 1,000,000 | 300,000 | 400,000 |
 | `claude-bridge/claude-sonnet-5-5` | 1,000,000 | 300,000 | 400,000 |
 | `openai-codex/gpt-6.3-astra` | 272,000 | Off | 244,800 |
 | `openai/gpt-6.3-astra` | 272,000 | Off | 244,800 |
@@ -221,7 +222,7 @@ After changing the policy, rerun the installer and reload pi.
 | Session | Start | Default summary models, in order | Requested output limit per call | Timeout per model |
 |---|---:|---|---|---:|
 | Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 tokens | 90 seconds |
-| The three 1M Claude models above | 320,000 | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 180 seconds |
+| The 1M Claude models above | 320,000 | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 180 seconds |
 
 Claude sessions use pi’s standard summary or update prompt and the session’s thinking level.
 Astra sessions request a short rewrite with thinking off.
@@ -229,7 +230,7 @@ At the native threshold, if no usable draft is ready, pi runs ordinary compactio
 
 Pi keeps the original tail and all later messages when it applies a draft.
 Manual compaction and overflow recovery discard the draft and use pi’s own summaries.
-For the three Claude models, idle compaction above 300,000 tokens counts as manual because it calls `ctx.compact()`.
+For these Claude models, idle compaction above 300,000 tokens counts as manual because it calls `ctx.compact()`.
 The extension skips unavailable models and requests whose input and output budget exceed the model’s context window.
 It tries the next configured model after an error, incomplete output or timeout.
 The Claude bridge does not forward output caps, so the timeout still applies even when it cannot enforce Astra’s requested limit.
@@ -299,13 +300,30 @@ The two generated files are tracked by hash: a reinstall replaces them, a hand e
 ## Models
 
 The installer writes the `models` object in `~/.pi/agent/herdr-agents/config.json`, which pi-straw-boss's subagent host reads (the path predates the host change), from [pi/herdr-agents-models.json](../pi/herdr-agents-models.json) by default, or from [pi/herdr-agents-models.unattended.json](../pi/herdr-agents-models.unattended.json) for the unattended profile.
+
+A `task:` value in the subagent call's `model` field overrides the role's model for that call.
+The default profile uses these routes:
+
+| Work | Role and `model` | First choice | Fallback |
+| --- | --- | --- | --- |
+| General code, scripts, data and tests | `worker`, omit `model` | Astra 6.3 | None |
+| Implementation from a spec or approved frames, UI fixes and their tests | `worker`, `task:coding` | Sonnet 5.6 | Astra 6.3 |
+| Technical writing and directed edits, including READMEs, API docs and specs | `writer`, `task:docs` | Sonnet 5.6 | Sol 6.2 |
+| Document audits | `scout`, `task:docs` | Sonnet 5.6 | Sol 6.2 |
+| Prose, translation, polish and reader feedback | `writer` or `reader`, omit `model` | Sol 6.2 | None |
+| Complex implementation, even with a spec | `worker`, `task:complex-coding` | Opus 5.6 | None |
+| Original design and review | `planner`, `designer` or `reviewer`, omit `model` | Opus 5.6 | None |
+
+The unattended profile uses Sol for `worker` and `task:coding`, and Haiku for `writer` and `reader`.
+Its `task:docs` still selects Sonnet first and Sol second.
+
 To set routing for one host, copy the profile's models file, edit the copy, and run `bash scripts/install.sh --models-file PATH`.
 The file replaces the whole `models` object: `default` is a single model ID, `agents` maps each role name to one model ID or a nonempty array of model IDs in preference order, and `tasks` maps task categories to nonempty arrays of model IDs in preference order.
 Use the role names and task categories from the shared file.
 List each candidate only once per role or category.
 Use exact `provider/model-id` strings, with one ID per string.
 
-The installer writes a role's array as the ordered comma-separated list the subagent host reads, so `"scout": ["openai-codex/gpt-6.2-sol", "claude-bridge/claude-sonnet-5-5"]` becomes `"openai-codex/gpt-6.2-sol, claude-bridge/claude-sonnet-5-5"`.
+The installer writes a role's array as the ordered comma-separated list the subagent host reads, so `"scout": ["openai-codex/gpt-6.2-sol", "claude-bridge/claude-sonnet-5-6"]` becomes `"openai-codex/gpt-6.2-sol, claude-bridge/claude-sonnet-5-6"`.
 The subagent host (`pi-straw-boss` with `@weihung1017/maestro`) limits these lists:
 
 - It tries the next candidate only after a launch failure or a provider or agent error. A completed result, a rejected `accept` check, or a cancelled run keeps its model, and a persistent specialist does not advance after an error.

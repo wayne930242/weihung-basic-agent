@@ -1,6 +1,6 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
-BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@c9d71416d17b9c5c8dc7b0e6cc40ed9e79cf13dc"
+BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@caa6f988499fc967e246ea5ce796fba0bba718d8"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
 CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.5"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
@@ -72,7 +72,7 @@ PACKAGES = [
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json.
-    "npm:pi-straw-boss@0.184.5",
+    "npm:pi-straw-boss@0.184.6",
     "npm:@pify/memory@0.14.1",
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),

@@ -495,6 +495,9 @@ class AgyConfigTests(unittest.TestCase):
         self.assertIsNone(agy_config.PI_ONLY.search(rules), agy_config.PI_ONLY.search(rules))
         self.assertNotIn("## Memory", rules)
         self.assertNotIn("## Model and dispatch", rules)
+        for clause in ("A GPT main", "Launch at most", "## AI pretraining", "`pretraining-worker`"):
+            with self.subTest(clause=clause):
+                self.assertNotIn(clause, rules)
         self.assertLess(len(rules.encode()), agy_config.RULE_FILE_LIMIT)
 
     def test_permission_and_resume_rules_survive_pi_tool_filtering(self) -> None:

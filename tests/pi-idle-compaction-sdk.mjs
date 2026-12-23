@@ -537,7 +537,8 @@ async function claudeSession(t, id, mode, config) {
   return host;
 }
 
-for (const [id, mode] of [[opus, "ready"], ["claude-opus-5-5", "ready"], ["claude-sonnet-5-5", "ready"],
+for (const [id, mode] of [[opus, "ready"], ["claude-opus-5-5", "ready"],
+  ["claude-sonnet-5-6", "ready"], ["claude-sonnet-5-5", "ready"],
   [opus, "pending"], [opus, "failed"], [opus, "stale"], [opus, "override"], [opus, "disabled"],
   [opus, "manual"], [opus, "overflow"], [opus, "aborted"], [opus, "moved"], [opus, "smaller"], ["claude-opus-9", "unlisted"]]) {
   test(`Claude ${id} ${mode}: draft at 320K or one native summary`, { timeout: 5000 }, async t => {

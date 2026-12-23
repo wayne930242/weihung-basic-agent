@@ -55,14 +55,12 @@ REPLACEMENTS = (
      "Record PID and port; finish with `MonitorStop` and check both for leftovers.",
      "Start processes that outlive the command (servers, watchers) as background tasks of the terminal tool, never shell `&` "
      "or `nohup`. Record PID and port; stop them when done and check both for leftovers."),
-    # The section keeps only its review paragraph; dispatch to subagents is pi-straw-boss's.
-    ("## Model and dispatch", "## Review"),
     ("server via `mcp` before grepping", "server before grepping"),
     ("open it with `show_doc` (Markdown page per `presenting.md`, or the document they edit)",
      "write it as a Markdown document per `presenting.md` and give its path"),
 )
-# pi's memory tools have no agy counterpart.
-DROPPED_SECTIONS = ("Memory",)
+# agy has neither pi-straw-boss's subagent roles nor pi's memory tools.
+DROPPED_SECTIONS = ("Model and dispatch", "AI pretraining", "Memory")
 # A paragraph or list item that still names a pi-only tool or the subagent host goes.
 PI_ONLY = re.compile(r"`(?:todo|subagent\w*|Monitor\w+|Loop\w+|robot_hand|secret_drop|ask_user_question|show_doc|intercom"
                      r"|memory_\w+|team_work|flow|mcp)\b|pi-straw-boss|solutionSpace|herdr-agents/|`task:")

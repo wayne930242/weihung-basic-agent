@@ -26,7 +26,10 @@ export function modelKey(model: Model): string {
 }
 
 const opus = "claude-bridge/claude-opus-5-6";
-const million = new Set([opus, "claude-bridge/claude-opus-5-5", "claude-bridge/claude-sonnet-5-5"]);
+const million = new Set([
+  opus, "claude-bridge/claude-opus-5-5",
+  "claude-bridge/claude-sonnet-5-6", "claude-bridge/claude-sonnet-5-5",
+]);
 
 export function isMillionClaude(model: Model | undefined): model is Model {
   return model?.contextWindow === 1_000_000 && model.api !== "pi-virtual" && million.has(modelKey(model));

@@ -135,7 +135,12 @@ Read the matching rule in `~/.pi/agent/rules/` before its work: `dependencies.md
 
 ## Model and dispatch
 
-Dispatch with pi-straw-boss's `subagent` tool and the role that matches the work: `scout` for investigation, `planner` for planning and design, `worker` for implementation, `reviewer` for code review, and `visual-tester` for UI checks. Use `adversarial-reviewer` only when the brief names it. Role models come from `~/.pi/agent/herdr-agents/config.json`, so omit `model` unless the brief names one; the exception is a `worker` on hard implementation (cross-module design, concurrency, security, migrations, or a fix that already failed), which gets `model: "task:complex-coding"`. Omit `thinking` unless the brief names one: the child derives it from `solutionSpace`.
+Use pi-straw-boss `subagent`: `scout` investigates, `planner` designs, `worker` implements, `reviewer` reviews, `visual-tester` checks UI; `adversarial-reviewer` only by request.
+Unless the brief specifies `model`, use role defaults from `~/.pi/agent/herdr-agents/config.json` except:
+- `task:complex-coding` for cross-module design, concurrency, security, migrations or a failed fix.
+- `task:docs` for technical documentation (READMEs, API docs, specs), document audits and directed edits: `scout` audits, `writer` edits.
+
+Omit `thinking` unless specified; the child derives it from `solutionSpace`.
 
 Use one fresh-context `reviewer` when anchorloop's Review rule calls for one or the brief asks for one.
 
