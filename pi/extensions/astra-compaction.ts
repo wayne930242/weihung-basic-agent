@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext, SessionBeforeCompactEvent } from "@earendil-works/pi-coding-agent";
 import { background } from "../compaction/background.ts";
+import idleCompaction from "./idle-compaction.ts";
 import { isMillionClaude } from "../compaction/models.ts";
 import { carryIndex, history, measurement, requestKey, rewrite, type Model } from "../compaction/rewrite.ts";
 
@@ -58,9 +59,10 @@ export default function astraCompaction(pi: ExtensionAPI): void {
   let lastAttempt: string | undefined;
   let native = 0;
   const drafts = background(pi);
+  const idle = idleCompaction(pi, drafts);
 
   pi.on("turn_end", (event, ctx) => {
-    if (active || native || !(isAstra(ctx.model) || isMillionClaude(ctx.model))) return drafts.discard();
+    if (active || native || idle.applying() || !(isAstra(ctx.model) || isMillionClaude(ctx.model))) return drafts.discard();
     drafts.turn(event, ctx, ctx.model);
   });
   pi.on("model_select", drafts.discard);
@@ -74,6 +76,21 @@ export default function astraCompaction(pi: ExtensionAPI): void {
   pi.on("session_before_compact", async (event, ctx) => {
     const { reason, signal, preparation } = event;
     const model = ctx.model;
+    // A custom message can cross the threshold while later hooks still hold
+    // an accepted idle draft. Let Pi finish writing that checkpoint once.
+    if (reason === "threshold" && idle.applying() && isMillionClaude(model)) return { cancel: true };
+    if (idle.claim(event)) {
+      // A stale cut, a competing compaction or a filter may invalidate the
+      // draft after the idle check. Never let Pi generate a manual fallback.
+      try {
+        if (!active && !native && !signal.aborted && !ctx.hasPendingMessages()
+          && isMillionClaude(model) && current(event, ctx)) {
+          const ready = drafts.take(ctx, model, event);
+          if (ready) return { compaction: ready };
+        }
+      } catch { /* The session may have been replaced. */ }
+      return { cancel: true };
+    }
     carryIndex(event);
     // Claude never waits for a draft or replaces Pi's fallback generator.
     if (reason === "threshold" && isMillionClaude(model) && !signal.aborted && current(event, ctx)) {

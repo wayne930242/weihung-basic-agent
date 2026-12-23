@@ -512,7 +512,7 @@ test("Claude: reserve the selected model's full output budget before sending", a
   assert.equal(background[codex].state.callCount, 0);
 });
 
-test("Claude: keep a pending draft through 90s and abort at 180s", async t => {
+test("Claude: keep a pending draft through 200s and abort at 360s", async t => {
   const { session, faux, reply } = await claudeSession(t, opus);
   const release = Promise.withResolvers();
   let signal;
@@ -526,9 +526,9 @@ test("Claude: keep a pending draft through 90s and abort at 180s", async t => {
     await setImmediate();
     // Model a busy session: the idle timer must not start manual compaction.
     session.getContextUsage.mock.mockImplementation(() => ({ tokens: null }));
-    t.mock.timers.tick(90_000);
+    t.mock.timers.tick(200_000);
     assert.equal(signal?.aborted, false);
-    t.mock.timers.tick(89_999);
+    t.mock.timers.tick(159_999);
     assert.equal(signal.aborted, false);
     t.mock.timers.tick(1);
     assert.equal(signal.aborted, true);

@@ -181,8 +181,9 @@ Straw Boss sets `defer` for the matching session until it can deliver any waitin
 
 - [git-optional-locks.ts](../pi/extensions/git-optional-locks.ts) sets `GIT_OPTIONAL_LOCKS=0` for everything pi starts, so the `git status` that the footer runs after each tool call cannot take `index.lock` and fail a commit running at the same time.
   A value you set yourself is kept.
-- [idle-compaction.ts](../pi/extensions/idle-compaction.ts) checks the active model’s [idle threshold](#automatic-compaction) when a session starts, a run settles, or the model changes.
-  It compacts only when the session is idle, no messages are queued, and the token count exceeds the threshold.
+- [astra-compaction.ts](../pi/extensions/astra-compaction.ts) registers the [idle check](../pi/extensions/idle-compaction.ts) and shares one [background draft](#background-summaries) between idle and native compaction.
+  It checks the active model’s [idle threshold](#automatic-compaction) when a session starts, a run settles, or the model changes.
+  The idle check acts only when the session is idle, no messages are queued, and the token count exceeds the idle threshold.
 - [last-reply.ts](pi/extensions/last-reply.ts): shows `last reply MM/DD HH:MM` (local time) in the footer when a run settles, so an idle session tells how long ago the agent last answered; a resumed session takes it from the last assistant message.
 - [playwriter-relay.ts](../pi/extensions/playwriter-relay.ts) runs only when the marker selects the default profile and Playwriter.
   At session start it checks the relay on `127.0.0.1:19988`, starts it if needed and warns if the Chrome extension is disconnected.
@@ -222,15 +223,19 @@ After changing the policy, rerun the installer and reload pi.
 | Session | Start | Default summary models, in order | Requested output limit per call | Timeout per model |
 |---|---:|---|---|---:|
 | Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 tokens | 90 seconds |
-| The 1M Claude models above | 320,000 | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 180 seconds |
+| The 1M Claude models above | Above 300,000 when idle, at 320,000 during a run | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 6 minutes |
 
 Claude sessions use pi’s standard summary or update prompt and the session’s thinking level.
-Astra sessions request a short rewrite with thinking off.
-At the native threshold, if no usable draft is ready, pi runs ordinary compaction for Claude and Astra writes the short summary itself.
+While the draft is in progress, the session can answer new messages.
+Pi applies a valid draft when the session is idle with no messages pending or when the running session crosses 400,000 tokens, whichever comes first.
+If drafting fails or times out, pi leaves the session alone below that threshold.
+Above it, pi runs ordinary compaction if no usable draft is ready.
 
+Astra sessions request a short rewrite with thinking off.
+At the native threshold, Astra writes the short summary itself if no usable draft is ready.
 Pi keeps the original tail and all later messages when it applies a draft.
-Manual compaction and overflow recovery discard the draft and use pi’s own summaries.
-For these Claude models, idle compaction above 300,000 tokens counts as manual because it calls `ctx.compact()`.
+The user’s `/compact` and overflow recovery discard the draft and use pi’s own summaries.
+
 The extension skips unavailable models and requests whose input and output budget exceed the model’s context window.
 It tries the next configured model after an error, incomplete output or timeout.
 The Claude bridge does not forward output caps, so the timeout still applies even when it cannot enforce Astra’s requested limit.
@@ -239,6 +244,7 @@ In `~/.pi/agent/astra-compaction.json`, `models` replaces the default list **for
 The session still determines the prompt, thinking level, output limit and timeout.
 Use exact provider/model IDs in order and run `/reload` after editing.
 A missing file selects the defaults; `{"enabled": false}`, `{"models": []}` or an invalid file disables background calls.
+With drafts disabled, the listed Claude models run ordinary idle compaction above 300,000 tokens.
 
 ```json
 {

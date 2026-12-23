@@ -1,40 +1,78 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionBeforeCompactEvent } from "@earendil-works/pi-coding-agent";
+import type { background } from "../compaction/background.ts";
 import type policySchema from "../compaction.json";
 
-export default function idleCompaction(pi: ExtensionAPI): void {
+interface DraftRequest {
+  id: string;
+  applying: boolean;
+  settled?: ExtensionContext;
+}
+
+export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnType<typeof background>, "idle">) {
   // Pi can reuse this factory, and /reload leaves imported JSON in Node's module cache.
   const policy: typeof policySchema = JSON.parse(readFileSync(new URL("../compaction.json", import.meta.url), "utf8"));
   const models = new Map(Object.entries(policy.models));
-  let compacting = false;
+  let request: DraftRequest | "native" | undefined;
   let pending: ReturnType<typeof setTimeout> | undefined;
+
+  const clear = () => {
+    clearTimeout(pending);
+    pending = undefined;
+    if (request && request !== "native") request.settled = undefined;
+  };
+  const done = () => {
+    const settled = request !== "native" && request?.settled;
+    request = undefined;
+    if (settled) schedule(settled);
+  };
 
   const check = (ctx: ExtensionContext): void => {
     pending = undefined;
-    if (compacting || !ctx.isIdle() || ctx.hasPendingMessages()) return;
+    if (request || !ctx.isIdle() || ctx.hasPendingMessages()) return;
     const model = ctx.model;
     const rule = model && models.get(`${model.provider}/${model.id}`);
     const threshold = rule ? rule.idleTokens : policy.defaultIdleTokens;
     if (threshold === null) return;
     const tokens = ctx.getContextUsage()?.tokens;
     if (tokens == null || !Number.isFinite(tokens) || tokens <= threshold) return;
-    compacting = true;
-    ctx.compact({
-      onComplete: () => { compacting = false; },
-      onError: () => { compacting = false; },
-    });
+    if (drafts && model && rule && "idleDraft" in rule && rule.idleDraft) {
+      const action = drafts.idle(ctx, model, tokens, () => {
+        if (!pending) check(ctx); // A newly settled run already scheduled its own check.
+      });
+      if (action === "defer") return;
+      // Both /compact and ctx.compact() enter Pi as manual. Tag only our own
+      // ready draft so concurrent user instructions always reach Pi unchanged.
+      if (action === "ready") request = { id: randomUUID(), applying: false };
+    }
+    request ??= "native";
+    ctx.compact({ customInstructions: request === "native" ? undefined : request.id, onComplete: done, onError: done });
   };
 
   const schedule = (ctx: ExtensionContext): void => {
-    if (pending) clearTimeout(pending);
+    // A child can start and finish while another before-compact hook runs.
+    // If its turn invalidates that preparation, keep the new idle boundary.
+    if (request && request !== "native") {
+      request.settled = ctx;
+      return;
+    }
+    clearTimeout(pending);
     pending = setTimeout(() => check(ctx), 100);
   };
 
   pi.on("session_start", (_event, ctx) => schedule(ctx));
   pi.on("agent_settled", (_event, ctx) => schedule(ctx));
   pi.on("model_select", (_event, ctx) => schedule(ctx));
-  pi.on("session_shutdown", () => {
-    if (pending) clearTimeout(pending);
-    pending = undefined;
-  });
+  pi.on("session_shutdown", clear);
+
+  function claim(event: SessionBeforeCompactEvent) {
+    if (event.reason === "manual" && request && request !== "native" && event.customInstructions === request.id) {
+      request.applying = true;
+      return true;
+    }
+    clear();
+    return false;
+  }
+  return { claim, applying: () => request !== "native" && request?.applying === true };
 }
