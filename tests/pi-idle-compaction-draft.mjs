@@ -346,6 +346,39 @@ test("Claude: a child still streaming when the draft commits cannot trigger anot
   assert.equal(faux.state.callCount, 4);
 });
 
+test("Claude: a child reply spanning /compact reports stale usage only until the next turn", { timeout: 5000 }, async t => {
+  const { session, faux, reply, summaries } = await idleSession(t);
+  const manual = Promise.withResolvers();
+  const child = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const streaming = Promise.withResolvers();
+  faux.setResponses([
+    async () => { started.resolve(); await manual.promise; return reply("user summary"); },
+    async () => { streaming.resolve(); await child.promise; return reply("received"); },
+    reply("unexpected second summary"),
+  ]);
+  const compacting = session.compact("Preserve decisions");
+  await started.promise;
+  const run = session.sendCustomMessage({
+    customType: "subagent_result", content: "data".repeat(25_000), display: true,
+  }, { triggerTurn: true });
+  await streaming.promise;
+  manual.resolve();
+  await compacting;
+  child.resolve();
+  await run;
+  await tick(t);
+  assert.deepEqual(summaries().map(e => e.summary), ["user summary"]);
+  assert.equal(faux.state.callCount, 4);
+
+  faux.setResponses([reply("next"), reply("new draft")]);
+  await session.prompt("new work " + "data".repeat(250_000));
+  assert.ok(session.getContextUsage().tokens > 300_000);
+  await tick(t);
+  assert.deepEqual(summaries().map(e => e.summary), ["user summary", "new draft"]);
+  assert.equal(faux.state.callCount, 6);
+});
+
 test("a late settlement cannot arm an idle check after shutdown", async t => {
   const { session, faux } = await idleSession(t);
   await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });

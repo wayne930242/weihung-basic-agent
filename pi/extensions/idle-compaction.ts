@@ -73,7 +73,7 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
   // A child response still streaming when Pi writes our checkpoint reports
   // usage for the old prefix. Only the next turn sees the shorter history.
   const applying = () => request !== "native" && request?.applying === true;
-  pi.on("session_compact", () => { if (applying()) staleUsage = true; });
+  pi.on("session_compact", () => { staleUsage = true; });
   pi.on("turn_start", () => { staleUsage = false; });
 
   function claim(event: SessionBeforeCompactEvent) {
