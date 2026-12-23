@@ -63,12 +63,14 @@ export default function astraCompaction(pi: ExtensionAPI): void {
 
   pi.on("turn_end", (event, ctx) => {
     if (active || native || idle.applying() || !(isAstra(ctx.model) || isMillionClaude(ctx.model))) return drafts.discard();
+    if (isMillionClaude(ctx.model) && idle.staleUsage()) return;
     drafts.turn(event, ctx, ctx.model);
   });
   pi.on("model_select", drafts.discard);
   pi.on("session_tree", drafts.discard);
   pi.on("agent_settled", (event, ctx) => {
-    if (event.aborted) drafts.discard();
+    // An interrupted Claude turn only extends the draft's retained tail.
+    if (event.aborted && !isMillionClaude(ctx.model)) drafts.discard();
     // Overlapping manual compactions can lose an end event. Only idle proves both finished.
     if (ctx.isIdle()) native = 0;
   });

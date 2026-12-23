@@ -228,8 +228,9 @@ After changing the policy, rerun the installer and reload pi.
 Claude sessions use pi’s standard summary or update prompt and the session’s thinking level.
 While the draft is in progress, the session can answer new messages.
 Pi applies a valid draft when the session is idle with no messages pending or when the running session crosses 400,000 tokens, whichever comes first.
-If drafting fails or times out, pi leaves the session alone below that threshold.
-Above it, pi runs ordinary compaction if no usable draft is ready.
+If a draft started below 320,000 tokens fails or times out, a later turn at or above 320,000 can still start one working draft.
+Pi does not retry at each idle check or start a foreground summary below the native threshold.
+Above 400,000 tokens, pi runs ordinary compaction if no usable draft is ready.
 
 Astra sessions request a short rewrite with thinking off.
 At the native threshold, Astra writes the short summary itself if no usable draft is ready.

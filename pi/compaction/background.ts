@@ -11,6 +11,7 @@ interface Job {
   model: string;
   snap: Snapshot;
   onReady?: () => void;
+  exhausted?: true;
   ready?: { result: Awaited<ReturnType<typeof rewrite>>; backgroundModel: string; elapsedMs: number };
 }
 
@@ -54,7 +55,8 @@ async function generate(pi: ExtensionAPI, ctx: ExtensionContext, job: Job, model
       clearTimeout(timer);
     }
   }
-  // Keep even an exhausted job until the next boundary. No retries per turn.
+  // Leave the exhausted job in the slot so repeated idle checks do not retry.
+  job.exhausted = true;
 }
 
 export function background(pi: ExtensionAPI) {
@@ -90,11 +92,14 @@ export function background(pi: ExtensionAPI) {
   // Only prepare here. Writing a compaction entry at turn_end would bypass
   // pre-compaction guards and session_compact listeners on continuing turns.
   function turn(event: TurnEndEvent, ctx: ExtensionContext, model: Model): void {
-    if (event.outcome === "aborted" || (event.message.role === "assistant" && event.message.stopReason === "length")
+    if ((event.outcome === "aborted" && !isMillionClaude(model)) || (event.message.role === "assistant" && event.message.stopReason === "length")
       || event.entries.some(e => e.type === "context_edit" || e.type === "compaction")) return discard();
     if (event.outcome !== "completed" || routes?.length === 0) return;
     const tokens = ctx.getContextUsage()?.tokens;
-    if (tokens == null || !Number.isFinite(tokens) || tokens < draftProfile(model).startTokens) return;
+    const { startTokens } = draftProfile(model);
+    if (tokens == null || !Number.isFinite(tokens) || tokens < startTokens) return;
+    // An early idle failure must not consume the normal working attempt.
+    if (job?.exhausted && job.snap.input.tokensBefore < startTokens) discard();
     start(ctx, model, tokens, SettingsManager.inMemory(pi.getSettings()).getCompactionSettings(model));
   }
 

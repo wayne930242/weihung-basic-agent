@@ -153,6 +153,71 @@ for (const mode of ["manual", "manual focus", "shutdown", "switch", "model", "th
   });
 }
 
+for (const failure of ["error", "timeout"]) {
+  for (const succeeds of [true, false]) {
+    test(`Claude: an idle ${failure} still allows exactly one working attempt (success: ${succeeds})`, async t => {
+      const { session, drafts, faux, reply, finish, summaries, attempts } = await idleSession(t);
+      await tick(t);
+      if (failure === "timeout") await tick(t, 360_000);
+      await finish(failure === "error");
+      await settle(session);
+      await tick(t);
+      assert.equal(faux.state.callCount, 3);
+      const failed = reply("partial", { stopReason: "error", errorMessage: "overloaded" });
+      faux.setResponses([reply("work"), succeeds ? reply("working draft") : failed]);
+      await session.prompt("work " + "data".repeat(15_000));
+      await setImmediate();
+      assert.ok(session.getContextUsage().tokens > 320_000);
+      assert.equal(faux.state.callCount, 5, "working turn starts the second attempt without an idle tick");
+      await tick(t);
+      if (succeeds) {
+        assert.deepEqual(summaries().map(e => [e.summary, e.fromHook]), [["working draft", true]]);
+        return;
+      }
+      for (let i = 0; i < 2; i++) {
+        faux.setResponses([reply("continue"), failed]);
+        await session.prompt("more " + "data".repeat(15_000));
+        await tick(t);
+        await settle(session);
+        await tick(t);
+      }
+      assert.equal(faux.state.callCount, 7);
+      assert.deepEqual(attempts, []);
+      faux.setResponses([reply("done"), reply("native")]);
+      await session.prompt("cross " + "data".repeat(60_000));
+      await tick(t);
+      assert.deepEqual(attempts, ["threshold"]);
+      assert.deepEqual(summaries().map(e => e.summary), ["native"]);
+      assert.ok(drafts[0].signal.aborted);
+    });
+  }
+}
+
+for (const ready of [false, true]) {
+  test(`Claude: aborting a later turn keeps the ${ready ? "ready" : "pending"} draft and the new prompt`, { timeout: 5000 }, async t => {
+    const { session, drafts, faux, reply, finish, summaries } = await idleSession(t);
+    await tick(t);
+    const started = Promise.withResolvers();
+    faux.setResponses([async (_, { signal }) => {
+      started.resolve();
+      await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+      return reply("partial", { stopReason: "aborted", errorMessage: "aborted" });
+    }, reply("second draft")]);
+    const run = session.prompt("interrupted-question");
+    await started.promise;
+    if (ready) await finish();
+    await session.abort();
+    await run;
+    assert.equal(drafts[0].signal.aborted, false);
+    await tick(t);
+    if (!ready) await finish();
+    await tick(t);
+    assert.equal(faux.state.callCount, 4);
+    assert.deepEqual(summaries().map(e => e.summary), ["background"]);
+    assert.equal(JSON.stringify(session.sessionManager.buildSessionProjection().messages).split("interrupted-question").length, 2);
+  });
+}
+
 // Interleave settlement notifications, queue changes and long sleeps around
 // the deadline. A pending message must keep even a complete draft off the UI.
 for (const seed of [17, 73, 101, 211]) {
@@ -238,6 +303,36 @@ test("Claude: a child crossing 400K after the idle hook accepted a draft cannot 
   assert.deepEqual(summaries().map(e => e.summary), ["background"]);
   assert.equal(JSON.stringify(session.sessionManager.buildSessionProjection().messages).split("child-result").length, 2);
   assert.equal(faux.state.callCount, 4);
+});
+
+test("Claude: a child still streaming when the draft commits cannot trigger another draft from old usage", { timeout: 5000 }, async t => {
+  const { session, faux, reply, finish, summaries } = await idleSession(t);
+  const hold = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const respond = Promise.withResolvers();
+  session.extensionRunner.extensions.at(-1).handlers.get("session_before_compact").push(() => hold.promise);
+  await tick(t);
+  await finish();
+  faux.setResponses([async () => { started.resolve(); await respond.promise; return reply("ack"); }, reply("second")]);
+  const run = session.sendCustomMessage({ customType: "result", content: "data".repeat(25_000), display: true }, { triggerTurn: true });
+  await started.promise;
+  hold.resolve();
+  await setImmediate();
+  assert.equal(summaries().length, 1);
+  respond.resolve();
+  await run;
+  await tick(t);
+  await tick(t);
+  assert.deepEqual(summaries().map(e => e.summary), ["background"]);
+  assert.equal(faux.state.callCount, 4);
+});
+
+test("a late settlement cannot arm an idle check after shutdown", async t => {
+  const { session, faux } = await idleSession(t);
+  await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+  await settle(session);
+  await tick(t);
+  assert.equal(faux.state.callCount, 2);
 });
 
 for (const config of [{ enabled: false }, { models: [] }, { models: ["bad"] }]) {

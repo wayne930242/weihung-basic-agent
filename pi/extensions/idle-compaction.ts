@@ -16,6 +16,8 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
   const models = new Map(Object.entries(policy.models));
   let request: DraftRequest | "native" | undefined;
   let pending: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+  let staleUsage = false;
 
   const clear = () => {
     clearTimeout(pending);
@@ -30,7 +32,7 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
 
   const check = (ctx: ExtensionContext): void => {
     pending = undefined;
-    if (request || !ctx.isIdle() || ctx.hasPendingMessages()) return;
+    if (closed || request || !ctx.isIdle() || ctx.hasPendingMessages()) return;
     const model = ctx.model;
     const rule = model && models.get(`${model.provider}/${model.id}`);
     const threshold = rule ? rule.idleTokens : policy.defaultIdleTokens;
@@ -38,6 +40,7 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
     const tokens = ctx.getContextUsage()?.tokens;
     if (tokens == null || !Number.isFinite(tokens) || tokens <= threshold) return;
     if (drafts && model && rule && "idleDraft" in rule && rule.idleDraft) {
+      if (staleUsage) return;
       const action = drafts.idle(ctx, model, tokens, () => {
         if (!pending) check(ctx); // A newly settled run already scheduled its own check.
       });
@@ -51,6 +54,7 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
   };
 
   const schedule = (ctx: ExtensionContext): void => {
+    if (closed) return;
     // A child can start and finish while another before-compact hook runs.
     // If its turn invalidates that preparation, keep the new idle boundary.
     if (request && request !== "native") {
@@ -64,7 +68,13 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
   pi.on("session_start", (_event, ctx) => schedule(ctx));
   pi.on("agent_settled", (_event, ctx) => schedule(ctx));
   pi.on("model_select", (_event, ctx) => schedule(ctx));
-  pi.on("session_shutdown", clear);
+  pi.on("session_shutdown", () => { closed = true; clear(); });
+
+  // A child response still streaming when Pi writes our checkpoint reports
+  // usage for the old prefix. Only the next turn sees the shorter history.
+  const applying = () => request !== "native" && request?.applying === true;
+  pi.on("session_compact", () => { if (applying()) staleUsage = true; });
+  pi.on("turn_start", () => { staleUsage = false; });
 
   function claim(event: SessionBeforeCompactEvent) {
     if (event.reason === "manual" && request && request !== "native" && event.customInstructions === request.id) {
@@ -74,5 +84,5 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
     clear();
     return false;
   }
-  return { claim, applying: () => request !== "native" && request?.applying === true };
+  return { claim, applying, staleUsage: () => staleUsage };
 }
