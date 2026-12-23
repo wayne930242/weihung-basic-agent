@@ -37,7 +37,7 @@ export function isMillionClaude(model: Model | undefined): model is Model {
 
 // The session chooses the summary policy, even when the user overrides the provider.
 const claude = {
-  startTokens: 320_000, timeoutMs: 180_000, cap: null, prompt: "native", thinking: "session", routes: [opus],
+  startTokens: 320_000, timeoutMs: 360_000, cap: null, prompt: "native", thinking: "session", routes: [opus],
 } as const;
 const astra = {
   startTokens: 200_000, timeoutMs: 90_000, cap: 4096, prompt: "rewrite", thinking: "off", routes: undefined,

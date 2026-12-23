@@ -4,7 +4,8 @@ Give each todo its outcome, inputs (including paths), dependencies, decisions, c
 At meaningful task boundaries, decide before auto-compaction, without waiting for a reminder or slow summaries.
 If the next task needs little prior context and a short handoff suffices, prefer same-pane `boss_rotate` over summarizing.
 Keep the cache for continuous work; honor requests to stay and leave native compaction as fallback.
-Use `boss_handover` only for explicit cross-tab handoffs.
+`boss_rotate` keeps the old pi process and its memory. After about 8 hours of work in one pi, or when sb says this pi is heavy, use `boss_handover` at the next break instead: the successor starts in a new process and tab.
+Otherwise use `boss_handover` only for explicit cross-tab handoffs.
 
 ## Before yielding
 
