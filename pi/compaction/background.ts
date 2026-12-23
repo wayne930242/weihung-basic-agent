@@ -6,6 +6,7 @@ import { rewrite, type Model, type Preparation } from "./rewrite.ts";
 import { fits, snapshot, type Snapshot } from "./snapshot.ts";
 
 interface Job {
+  origin: "idle" | "turn";
   cancel: AbortController;
   session: string;
   model: string;
@@ -98,12 +99,12 @@ export function background(pi: ExtensionAPI) {
     const tokens = ctx.getContextUsage()?.tokens;
     const { startTokens } = draftProfile(model);
     if (tokens == null || !Number.isFinite(tokens) || tokens < startTokens) return;
-    // An early idle failure must not consume the normal working attempt.
-    if (job?.exhausted && job.snap.input.tokensBefore < startTokens) discard();
-    start(ctx, model, tokens, SettingsManager.inMemory(pi.getSettings()).getCompactionSettings(model));
+    // A reload can start an idle draft even above the working threshold.
+    if (job?.exhausted && job.origin === "idle") discard();
+    start("turn", ctx, model, tokens, SettingsManager.inMemory(pi.getSettings()).getCompactionSettings(model));
   }
 
-  function start(ctx: ExtensionContext, model: Model, tokens: number, settings: Preparation["settings"]) {
+  function start(origin: Job["origin"], ctx: ExtensionContext, model: Model, tokens: number, settings: Preparation["settings"]) {
     const profile = draftProfile(model);
     if (job && !current(job, ctx, settings)) discard();
     if (job || !settings.enabled || tokens > model.contextWindow - settings.reserveTokens) return;
@@ -111,7 +112,9 @@ export function background(pi: ExtensionAPI) {
     if (!models.length) return;
     const snap = snapshot(ctx, settings, tokens, profile);
     if (!snap) return;
-    const started: Job = { cancel: new AbortController(), snap, model: modelKey(model), session: ctx.sessionManager.getSessionId() };
+    const started: Job = {
+      origin, cancel: new AbortController(), snap, model: modelKey(model), session: ctx.sessionManager.getSessionId(),
+    };
     job = started;
     void generate(pi, ctx, started, models, profile).then(() => {
       if (job === started && started.ready) started.onReady?.();
@@ -123,7 +126,7 @@ export function background(pi: ExtensionAPI) {
     try {
       const settings = SettingsManager.inMemory(pi.getSettings()).getCompactionSettings(model);
       if (!settings.enabled) return "native";
-      start(ctx, model, tokens, settings);
+      start("idle", ctx, model, tokens, settings);
       if (job?.ready) return "ready";
       if (tokens > model.contextWindow - settings.reserveTokens) return "native";
       // An exhausted job stays in the slot. Only success wakes an idle check.

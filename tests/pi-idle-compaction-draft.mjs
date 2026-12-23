@@ -193,6 +193,25 @@ for (const failure of ["error", "timeout"]) {
   }
 }
 
+test("Claude: a failed idle draft after reload above 320K leaves one working attempt", async t => {
+  const { session, faux, reply, finish, attempts } = await idleSession(t, { working: true });
+  await session.reload();
+  await finish();
+  const failed = reply("partial", { stopReason: "error", errorMessage: "overloaded" });
+  faux.setResponses([failed]);
+  await tick(t);
+  assert.equal(faux.state.callCount, 4, "the reload starts an idle draft");
+  for (let i = 0; i < 3; i++) {
+    faux.setResponses([reply("continue"), failed]);
+    await session.prompt("more " + "data".repeat(5_000));
+    await setImmediate();
+    assert.equal(faux.state.callCount, 6 + i, "only the first turn starts a working draft");
+    await tick(t);
+    assert.equal(faux.state.callCount, 6 + i, "settlement does not retry");
+  }
+  assert.deepEqual(attempts, []);
+});
+
 for (const ready of [false, true]) {
   test(`Claude: aborting a later turn keeps the ${ready ? "ready" : "pending"} draft and the new prompt`, { timeout: 5000 }, async t => {
     const { session, drafts, faux, reply, finish, summaries } = await idleSession(t);
