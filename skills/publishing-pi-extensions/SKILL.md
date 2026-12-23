@@ -90,6 +90,6 @@ Report the gallery page's status to the user without waiting on it or polling fo
 
 1. Bump `version` in `package.json`, commit, and push `main` with a matching tag: `git tag v<version> && git push origin main v<version>`.
 2. The `Publish` workflow runs check and tests, confirms the tag matches the version, and publishes through trusted publishing.
-3. Move the install to the new pin with `pi install npm:<name>@<version>`, and bump `PACKAGES` in `scripts/pi_root/pins.py` when it is listed there.
+3. Once npm lists the version, move the install to it with `pi install npm:<name>@<version>`. When `scripts/pi_root/pins.py` pins the package, always bump that pin too: `python3 scripts/pi-pins.py bump <name>` (`team-toon-tack` for the ttt CLI) also rewrites the tests and docs that quote it.
 
 **Complete when:** `gh run list --repo wayne930242/<name> --limit 1` shows the run succeeded and `npm view <name> version` prints the new version.

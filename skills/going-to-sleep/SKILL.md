@@ -1,12 +1,14 @@
 ---
 name: going-to-sleep
-description: Use when the user is going to rest or sleep and leaves a last round of work (睡前最後一輪, 我要睡了, 準備休息, 做完就讓電腦睡), or says they are up again (我起床了, 我醒了, 早安).
+description: Use when the user is going to rest or sleep and leaves a last round of work (睡前最後一輪, 我要睡了, 準備休息, 做完就讓電腦睡), says only that the Mac may sleep (電腦可能會休眠), or says they are up again (我起床了, 我醒了, 早安).
 ---
 
 # Going to sleep
 
 Finish the last round while the user is away.
 Entering this round authorizes sleep unless the user says to keep the Mac awake (不要休眠, 電腦不要睡).
+Sleep itself is safe for running work.
+When the user only says the Mac may sleep, tell the other sessions just that monitors and loops may not survive and must be recreated after wake, without asking for extra commits, pushes or pauses of long runs, and skip the steps below.
 
 1. **Record the mandate** in the daily memory log: the work to finish, what may be merged or pushed, whether and when the Mac may sleep, and who owns sleep.
    During the round, sessions may deploy, publish releases, investigate read-only, and make design judgments directly supported by the user's stated principles, all within the scope of their assigned work and subject to specific user restrictions and project gates.

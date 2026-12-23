@@ -1,11 +1,13 @@
 ---
 name: maintaining-pi-setup
-description: Use when pi was updated (pi 更新了), when the user asks to check the extension system, align pinned packages or forks with upstream (對齊上游), or maintain the agent system (agent system 維護).
+description: Use when pi was updated (pi 更新了), when the user asks to check the extension system, align pinned packages or forks with upstream (對齊上游), or maintain the agent system (agent system 維護), and before saying that pi lacks a feature (pi 有沒有這個功能).
 ---
 
 # Maintaining the Pi Setup
 
 Bring this setup's source repository (the checkout `scripts/install.sh` runs from, plus the overlay it was given, if any) back in line with the installed pi and with each package's upstream. Every finding ends as a fix in this run, a decision put to the user, or a named follow-up; a check that only reports "differs" is not done. Source edits follow `coding`.
+
+Pi keeps its core small and leaves features to extensions. Before saying pi lacks one, search `pi.dev/packages`, `npm search "keywords:pi-package <topic>"`, and the extension points of the installed packages; that question needs none of the workflow below.
 
 ## Workflow
 
