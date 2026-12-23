@@ -1,6 +1,6 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
-BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@caa6f988499fc967e246ea5ce796fba0bba718d8"
+BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@a9330166b0f1837be0d15954ff21c4a1c65582bf"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
 CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.5"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
