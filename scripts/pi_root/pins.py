@@ -63,7 +63,7 @@ PACKAGES = [
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.3.0",
-    "npm:cc-safety-net@2.10.3",
+    "npm:cc-safety-net@2.11.0",
     "npm:pi-codex-image-gen@0.3.4",
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
@@ -77,7 +77,7 @@ PACKAGES = [
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
-    "npm:pi-evals@0.14.0",
+    "npm:pi-evals@0.14.1",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.7.0",
     "npm:@narumitw/pi-goal@0.58.4",
@@ -134,4 +134,4 @@ UNATTENDED_DROPS = (
 # agent-desktop needs a desktop session, which the box's agents never drive.
 UNATTENDED_DROPPED_SKILLS = ("agent-desktop", "going-to-sleep", "recording-with-obs", "statechart")
 # anchorloop, the workflow skills and extensions; PI_ANCHORLOOP_ROOT swaps in a checkout for testing.
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.17.0"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.19.0"

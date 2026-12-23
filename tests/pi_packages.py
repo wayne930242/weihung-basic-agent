@@ -22,7 +22,7 @@ os.environ["PATH"] = path_without_agy()
 JEV_FORK = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
 JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
 JEV_SCOPED = "npm:@lienat/pi-jev-compaction@0.1.3"
-ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.17.0"
+ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.19.0"
 ANCHORLOOP_ENTRY = {"source": ANCHORLOOP_SOURCE, "extensions": ["-pi/ttsr.ts"]}
 
 
@@ -841,7 +841,7 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue((home / ".pi/agent/skills/pi-skills").is_symlink())
                 self.assertTrue((home / ".agents/skills/statechart/SKILL.md").is_file())
                 steps.install(home, skip_external=False, force=False, profile="unattended")
-            self.assertIn("npm:cc-safety-net@2.10.3", removed)
+            self.assertIn("npm:cc-safety-net@2.11.0", removed)
             self.assertNotIn("npm:pi-robot-hand@0.8.1", json.loads(settings.read_text())["packages"])
             self.assert_ttt_without_pi_skills(home)
 
