@@ -159,7 +159,7 @@ esac
     # Opt-in owns the CLI. A marker from before the selector migrates to ego, once, even after a config-only run.
     run("install.sh", home, env, "--browser", "playwriter")
     assert "playwriter skill" in (home / ".gemini/config/AGENTS.md").read_text()
-    assert "install -g playwriter@0.16.0" in npm_calls.read_text().splitlines()
+    assert "install -g playwriter@0.17.0" in npm_calls.read_text().splitlines()
     state = json.loads(marker.read_text())
     assert state.pop("browser") == "playwriter" and state["playwriter_preinstalled"] is False
     marker.write_text(json.dumps(state))
@@ -198,7 +198,7 @@ esac
     result = run("uninstall.sh", home, env)
     assert f"could not run pi remove for {plugin.resolve()}" in result.stderr, result.stderr
     assert npm_calls.read_text().splitlines().count("uninstall -g playwriter") == 2
-    assert npm_calls.read_text().splitlines().count("install -g playwriter@0.16.0") == 3
+    assert npm_calls.read_text().splitlines().count("install -g playwriter@0.17.0") == 3
     assert "uninstall -g agent-desktop" in npm_calls.read_text().splitlines()
     assert f"remove {ANCHORLOOP_PACKAGE}" in calls.read_text().splitlines()
     assert f"remove {STRAW_BOSS}" in calls.read_text().splitlines()
@@ -309,7 +309,7 @@ esac
     state = json.loads(marker.read_text())
     assert state["browser"] == "playwriter" and "keep_playwriter_cli" not in state
     assert state["playwriter_preinstalled"] is False
-    assert playwriter_calls() == ["install -g playwriter@0.16.0"]
+    assert playwriter_calls() == ["install -g playwriter@0.17.0"]
     # A pre-selector marker can also opt in during a configuration-only upgrade.
     del state["browser"]
     marker.write_text(json.dumps(state))
