@@ -133,7 +133,7 @@ with tempfile.TemporaryDirectory() as directory:
     sources = [package["source"] if isinstance(package, dict) else package for package in settings["packages"]]
     registry = [source.removeprefix("npm:") for source in sources if source.startswith("npm:")]
     assert registry and all("@" in name[1:] for name in registry), registry
-    assert {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["themes/catppuccin-mocha.json"]} in settings["packages"], settings
+    assert {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["!**", "+themes/catppuccin-mocha.json"]} in settings["packages"], settings
     todo_ledger, = [pin for pin in PACKAGES if isinstance(pin, str) and pin.startswith("npm:pi-todo-ledger@")]
     assert todo_ledger in sources and "npm:cc-safety-net@2.11.0" in sources, sources
     assert not any(s.startswith("npm:@juicesharp/rpiv-todo@") for s in sources), sources
@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert "npm:@pify/memory@0.14.1" in sources, sources
     assert [s for s in sources if s.split("@", 1)[0] in {"npm:pi-loop-monitor", "npm:pi-todo-monitor"}] == ["npm:pi-todo-monitor@0.2.0"], sources
     assert "npm:@narumitw/pi-goal@0.58.4" in sources, sources
-    assert {"source": CLAUDE_RULES_SOURCE, "extensions": ["extensions/claude-rules.ts"]} in settings["packages"], settings
+    assert {"source": CLAUDE_RULES_SOURCE, "extensions": ["!**", "+extensions/claude-rules.ts"]} in settings["packages"], settings
     assert not any(s.startswith("npm:pi-todo@") or "pi-curated-themes" in s for s in sources), sources
     assert (settings["defaultProvider"], settings["defaultModel"]) == ("claude-bridge", "claude-opus-5-6"), settings
     assert not {"defaultThinkingLevel", "enabledModels"} & set(settings), settings

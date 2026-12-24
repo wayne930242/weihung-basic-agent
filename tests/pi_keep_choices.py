@@ -2,6 +2,8 @@
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -25,6 +27,7 @@ CLAUDE_RULES = "npm:pi-code"
 THEME = "npm:@sherif-fanous/pi-catppuccin"
 SAFETY_NET = "npm:cc-safety-net"
 MONITOR = "npm:pi-todo-monitor"
+ADAPTER = "npm:pi-mcp-adapter"
 
 
 class Home(unittest.TestCase):
@@ -67,12 +70,32 @@ class Home(unittest.TestCase):
         old = entry if isinstance(entry, dict) else {"source": entry}
         self.write(packages=[{**old, **filters} if key == identity else value for key, value in self.entries().items()])
 
+    def toggle(self, identity: str, kind: str, path: str, enabled: bool) -> None:
+        """What `pi config` writes for one resource: its earlier patterns out, one `+` or `-` pattern in."""
+        entry = self.entries()[identity]
+        patterns = entry.get(kind, []) if isinstance(entry, dict) else []
+        self.narrow(identity, **{kind: [*(p for p in patterns if p.lstrip("!+-") != path), f"{'+' if enabled else '-'}{path}"]})
+
+    def fail_uninstall(self) -> None:
+        """An uninstall that stops at its last step, after the package step."""
+        broken = tuple(step._replace(restore=mock.Mock(side_effect=OSError("disk"))) if step.name == "instructions" else step
+                       for step in steps.STEPS)
+        with mock.patch.object(steps, "STEPS", broken), self.assertRaisesRegex(OSError, "disk"):
+            steps.uninstall(self.home, skip_external=True)
+
     def forget_new_state(self) -> None:
         """The marker as the version before this record existed left it."""
         state = json.loads(self.marker.read_text())
-        state.pop("installed_packages", None)
-        state.pop("removed_packages", None)
+        state.pop("managed_packages", None)
+        for key in ("installed", "unhidden"):
+            state["skill_filters"].pop(key, None)
         self.marker.write_text(json.dumps(state))
+
+    def checkout(self) -> dict[str, str]:
+        root = self.home / "anchorloop"
+        root.mkdir(exist_ok=True)
+        (root / "package.json").write_text("{}")
+        return {"PI_ANCHORLOOP_ROOT": str(root)}
 
     @staticmethod
     def pins(identity: str, entry: packages.Package | None = None):
@@ -208,10 +231,7 @@ class RemovedPackageTests(Home):
 
     def test_a_failed_anchorloop_source_switch_is_not_a_removal(self) -> None:
         self.external()
-        checkout = self.home / "anchorloop"
-        checkout.mkdir()
-        (checkout / "package.json").write_text("{}")
-        with mock.patch.dict(os.environ, {"PI_ANCHORLOOP_ROOT": str(checkout)}), self.assertRaisesRegex(OSError, "interrupted"):
+        with mock.patch.dict(os.environ, self.checkout()), self.assertRaisesRegex(OSError, "interrupted"):
             self.external(stop=["pi", "remove", ANCHORLOOP_PACKAGE])
         self.assertNotIn(ANCHORLOOP, self.entries())
         self.external()
@@ -229,10 +249,7 @@ class RemovedPackageTests(Home):
     def test_an_install_after_an_uninstall_that_failed_brings_everything_back(self) -> None:
         self.install()
         full, skills = self.entries().keys(), self.read()["skills"]
-        broken = tuple(step._replace(restore=mock.Mock(side_effect=OSError("disk"))) if step.name == "instructions" else step
-                       for step in steps.STEPS)
-        with mock.patch.object(steps, "STEPS", broken), self.assertRaisesRegex(OSError, "disk"):
-            steps.uninstall(self.home, skip_external=True)
+        self.fail_uninstall()
         self.assertEqual(self.entries(), {})
         # Another tool's package list and skill filters: neither key reads as reset.
         self.write(packages=[], skills=[])
@@ -241,7 +258,136 @@ class RemovedPackageTests(Home):
         self.assertEqual(self.read()["skills"], skills)
 
 
+    def test_a_failed_uninstall_retried_leaves_no_entry_of_basics(self) -> None:
+        self.write(packages=["npm:mine"])
+        self.install()
+        self.narrow(MONITOR, extensions=[])
+        filtered = self.entries()[MONITOR]
+        self.fail_uninstall()
+        # The package step stopped before it dropped the monitor.
+        self.add(filtered)
+        steps.uninstall(self.home, skip_external=True)
+        self.assertEqual(self.read()["packages"], ["npm:mine"])
+
+    def test_a_filtered_fork_beside_the_users_upstream_monitor_asks_for_a_choice(self) -> None:
+        self.install()
+        self.narrow(MONITOR, extensions=[])
+        self.add(f"{UPSTREAM_MONITOR}@0.3.0")
+        settings, marker = self.settings.read_text(), self.marker.read_text()
+        with self.assertRaisesRegex(ValueError, "keep only one"):
+            self.install()
+        self.assertEqual((self.settings.read_text(), self.marker.read_text()), (settings, marker))
+
+    def test_a_removed_anchorloop_stays_out_as_npm_package_and_as_checkout(self) -> None:
+        checkout = self.checkout()
+        for first, second in (({}, checkout), (checkout, {})):
+            with self.subTest(first=first):
+                shutil.rmtree(self.agent, ignore_errors=True)
+                with mock.patch.dict(os.environ, first):
+                    self.install()
+                self.write(packages=[value for value in self.read()["packages"] if "anchorloop" not in json.dumps(value)])
+                with mock.patch.dict(os.environ, second):
+                    self.install()
+                self.assertNotIn("anchorloop", json.dumps(self.read()["packages"]))
+
+    def test_the_builtin_mcp_returns_while_the_adapter_is_removed(self) -> None:
+        self.write(extensions=["extra.ts"])
+        self.install()
+        adapter = self.entries()[ADAPTER]
+        self.assertEqual(self.read()["extensions"], ["extra.ts", "-builtin:mcp"])
+        self.remove(ADAPTER)
+        self.write(extensions=["extra.ts", "-builtin:mcp", "+builtin:mcp"])
+        self.install()
+        self.assertEqual(self.read()["extensions"], ["extra.ts", "+builtin:mcp"])
+        self.write(extensions=["extra.ts", "-builtin:mcp"])
+        self.install()
+        self.assertEqual(self.read()["extensions"], ["extra.ts", "-builtin:mcp"], "his own entry stays")
+        self.write(extensions=["extra.ts"])
+        self.add(adapter)
+        self.install()
+        self.assertEqual(self.read()["extensions"], ["extra.ts", "-builtin:mcp"])
+        steps.uninstall(self.home, skip_external=True)
+        self.assertEqual(self.read()["extensions"], ["extra.ts"])
+
+
 class PackageFilterTests(Home):
+    def loaded(self) -> set[str]:
+        """The extensions the real pi loads from a stand-in pi-code under the filter now in settings."""
+        with tempfile.TemporaryDirectory() as directory:
+            agent = Path(directory).resolve() / ".pi/agent"
+            package = agent / "npm/node_modules/pi-code"
+            (package / "extensions").mkdir(parents=True)
+            version = CLAUDE_RULES_PACKAGE["source"].rpartition("@")[2]
+            package.joinpath("package.json").write_text(json.dumps({"name": "pi-code", "version": version, "pi": {"extensions": ["./extensions"]}}))
+            for name in ("claude-rules", "web"):
+                (package / f"extensions/{name}.ts").write_text(
+                    f'export default (pi) => pi.registerCommand("{name}", {{ description: "{name}", handler: async () => {{}} }});\n')
+            (agent / "settings.json").write_text(json.dumps({"packages": [self.entries()[CLAUDE_RULES]]}))
+            result = subprocess.run(["pi", "--offline", "--mode", "rpc", "--no-session", "--no-approve"], cwd=directory,
+                                    env={"HOME": directory, "PI_CODING_AGENT_DIR": str(agent), "PATH": os.environ["PATH"]},
+                                    input='{"type":"get_commands"}\n', capture_output=True, text=True, timeout=30, check=True)
+        reply = next(row for line in result.stdout.splitlines() if (row := json.loads(line)).get("type") == "response")
+        return {row["name"] for row in reply["data"]["commands"]} & {"claude-rules", "web"}
+
+    def test_claude_rules_switched_in_pi_config_never_loads_the_other_extensions(self) -> None:
+        path = "extensions/claude-rules.ts"
+        self.install()
+        self.assertEqual(self.loaded(), {"claude-rules"})
+        for enabled, expected in ((False, set()), (True, {"claude-rules"})):
+            with self.subTest(enabled=enabled):
+                self.toggle(CLAUDE_RULES, "extensions", path, enabled)
+                self.assertEqual(self.loaded(), expected, "at once, before any install")
+                self.install()
+                self.assertEqual(self.loaded(), expected)
+        for pattern, expected in ((path, {"claude-rules"}), (f"-{path}", set()), (f"+{path}", {"claude-rules"})):
+            with self.subTest(earlier=pattern):
+                # An earlier installer wrote the plain path, and `pi config` turned that into a lone pattern.
+                self.forget_new_state()
+                self.narrow(CLAUDE_RULES, extensions=[pattern])
+                self.install()
+                self.assertEqual(self.loaded(), expected)
+                self.toggle(CLAUDE_RULES, "extensions", path, False)
+                self.assertEqual(self.loaded(), set())
+
+    def test_a_theme_switched_off_in_pi_config_does_not_turn_the_others_on(self) -> None:
+        self.install()
+        self.toggle(THEME, "themes", "themes/catppuccin-mocha.json", False)
+        self.install()
+        self.assertEqual(self.entries()[THEME]["themes"], ["!**", "-themes/catppuccin-mocha.json"])
+
+    def test_filters_come_back_with_an_entry_that_left_for_a_run(self) -> None:
+        self.install()
+        self.narrow(HAND, skills=[])
+        self.narrow(CLAUDE_RULES, skills=[])
+        filters = {"extensions": ["-pi/ttsr.ts", "-pi/close-guard.ts"], "skills": []}
+        self.narrow(ANCHORLOOP, **filters)
+        before = self.entries()
+        self.install(profile="unattended", claude_rules=False)
+        self.assertFalse({HAND, CLAUDE_RULES} & self.entries().keys())
+        self.install(profile="default", claude_rules=True)
+        self.assertEqual(self.entries(), before)
+        checkout = self.checkout()
+        with mock.patch.dict(os.environ, checkout):
+            for _ in range(2):
+                self.install()
+                path = checkout["PI_ANCHORLOOP_ROOT"]
+                self.assertEqual(self.entries()[path], {"source": path, **filters})
+                self.assertNotIn(ANCHORLOOP, self.entries())
+        self.install()
+        self.assertEqual(self.entries(), before)
+
+    def test_filters_come_back_after_the_run_that_returns_them_failed(self) -> None:
+        self.external()
+        self.narrow(HAND, skills=[])
+        filtered = self.entries()[HAND]
+        self.external(profile="unattended")
+        self.assertNotIn(HAND, self.entries())
+        with self.assertRaisesRegex(OSError, "interrupted"):
+            self.external(stop=["pi", "install", ANCHORLOOP_PACKAGE], profile="default")
+        self.assertEqual(self.entries()[CLAUDE_RULES], CLAUDE_RULES_PACKAGE, "a stopped install leaves no package unfiltered")
+        self.external(profile="default")
+        self.assertEqual(self.entries()[HAND], filtered)
+
     def test_the_users_filters_survive_installs_and_a_pin_bump(self) -> None:
         self.install()
         off = {"extensions": [], "skills": [], "prompts": [], "themes": []}
@@ -319,6 +465,17 @@ class SkillFilterTests(Home):
         for _ in range(2):
             self.install()
             self.assertEqual(self.read()["skills"], kept)
+
+    def test_a_skill_unhidden_before_the_upgrade_or_an_orca_run_stays_visible(self) -> None:
+        self.install()
+        self.forget_new_state()
+        kept = [pattern for pattern in self.read()["skills"] if pattern != self.HIDDEN]
+        self.write(skills=kept)
+        self.install()
+        self.assertEqual(self.read()["skills"], kept)
+        self.install(with_orca=True)
+        self.install()
+        self.assertCountEqual(self.read()["skills"], kept)
 
     def test_a_browser_switch_and_a_settings_reset_hide_the_skills_again(self) -> None:
         self.install()
