@@ -63,7 +63,7 @@ Session-free checks use a separately installed `agent-browser`; on an unattended
 The unattended profile never starts the relay.
 
 Basic filters the inactive browser skills out of pi's skill list without editing the files.
-If you delete one of these filters from `skills` in `~/.pi/agent/settings.json`, later installs leave it out until you switch browsers.
+If you delete one of these filters from `skills` in `~/.pi/agent/settings.json`, later installs leave it out until you put it back.
 The ego lite setup also hides `browser-tools` from the pi-skills clone.
 Neither setup imports browser data or changes browser permissions.
 
@@ -132,6 +132,8 @@ Every file it writes is recorded in `~/.pi/agent/.weihung-agent-root.json`, so u
 ### Packages
 
 Installs, including the daily automatic one, keep your changes to these packages. One you take out with `pi remove` stays out until you `pi install` it again, and what you switch off or narrow with `pi config` stays that way when its version moves. The first install after upgrading from a version without this record installs every package once more, so remove an unwanted one after it.
+
+If you go back to an older version of this repository and an install there fails, the next install from a newer version can take the packages that run left out for ones you removed. It names them on the `Left out because you removed them` line; `pi install <package>` brings each one back.
 
 Registry packages are pinned to exact versions in [scripts/pi_root/pins.py](scripts/pi_root/pins.py), so every machine installs the same release and `pi update` leaves them alone. `python3 scripts/pi-pins.py outdated` compares each pin with its registry (git pins with the remote HEAD; each Herdr plugin in `HERDR_PLUGINS` with its repository's newest release tag, which counts as newer only when the plugin's folder differs there), and `python3 scripts/pi-pins.py bump [name ...]` rewrites npm and Herdr plugin pins to the latest release in `pins.py`, this README, and the tests; git pins move only when named. Review the diff, run the tests, then re-run the installer and reload pi.
 

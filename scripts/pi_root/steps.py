@@ -77,6 +77,8 @@ def install(home: Path, skip_external: bool, force: bool, profile: str | None = 
     for step in STEPS:
         step.apply(ctx)
         ctx.save()
+    if ctx.state.pop("uninstalling", None):
+        ctx.save()
 
 
 def uninstall_preflight(home: Path, skip_external: bool) -> Context | None:
@@ -93,6 +95,9 @@ def uninstall(home: Path, skip_external: bool) -> None:
     ctx = uninstall_preflight(home, skip_external)
     if ctx is None:
         return
+    # Until an install completes again, what is missing is this uninstall's work and not the user's.
+    ctx.state["uninstalling"] = True
+    ctx.save()
     for step in reversed(STEPS):
         step.restore(ctx)
     (home / MARKER).unlink()

@@ -430,6 +430,12 @@ def restore_overlay_claude_settings(ctx: Context) -> None:
 
 
 def disable_builtin_mcp(settings: dict, state: State) -> None:
+    if state.get("managed_packages", {}).get("npm:pi-mcp-adapter", {}).get("status") == "removed":
+        # Nothing replaces the built-in support then. Ownership goes with the entry: one added later is the user's.
+        restore_builtin_mcp(settings, state)
+        for key in ("previous_extensions_present", "added_builtin_mcp_off"):
+            state.pop(key, None)
+        return
     extensions = settings.get("extensions")
     state.setdefault("previous_extensions_present", extensions is not None)
     state.setdefault("added_builtin_mcp_off", BUILTIN_MCP_OFF not in (extensions or []))

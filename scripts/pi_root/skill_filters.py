@@ -26,15 +26,19 @@ def apply(ctx: Context) -> None:
     old = ctx.state.pop("orca_skill_filters", None)
     record = ctx.state.setdefault("skill_filters", old or {"created": "skills" not in settings, "added": []})
     wanted = exclusions(ctx)
-    # A pattern the last install left in place and settings no longer hold was taken out by the user, who wants that skill.
-    # Settings without the key were reset. Patterns outside this run's choice leave the list before the save below.
-    installed = [pattern for pattern in record.get("installed", []) if pattern in wanted] if "skills" in settings else []
-    record["installed"] = installed
+    # A pattern an install left in place and settings no longer hold was taken out by the user, who wants that skill. Settings
+    # without the key were reset, and an unfinished uninstall took them out itself. Earlier installs recorded only `added`.
+    reset = "skills" not in settings or ctx.state.get("uninstalling", False)
+    installed = [] if reset else record.get("installed", record["added"])
+    unhidden = [pattern for pattern in dict.fromkeys([*record.get("unhidden", []), *installed]) if pattern not in skills]
+    record["unhidden"] = unhidden
+    # Patterns outside this run's choice leave the list before the save below, so a switch that stops halfway unhides nothing.
+    record["installed"] = [pattern for pattern in installed if pattern in wanted]
     for pattern in record["added"]:
         if pattern not in wanted and pattern in skills:
             skills.remove(pattern)
     for pattern in wanted:
-        if pattern not in skills and pattern not in installed:
+        if pattern not in skills and pattern not in unhidden:
             skills.append(pattern)
             if pattern not in record["added"]:
                 record["added"].append(pattern)
@@ -50,9 +54,6 @@ def restore(ctx: Context) -> None:
     record = ctx.state.get("skill_filters") or ctx.state.get("orca_skill_filters")
     if not record:
         return
-    # An install after an uninstall that stopped halfway hides the skills again.
-    if record.pop("installed", None):
-        ctx.save()
     settings = read_json(ctx.settings_path)
     skills = settings.get("skills")
     if isinstance(skills, list):

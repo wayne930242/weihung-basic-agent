@@ -6,8 +6,10 @@ CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.5"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
 PINNED_GIT = {BRIDGE_SOURCE.partition("@")[0]: BRIDGE_SOURCE}
 # Versioned specs keep every machine on the same release; `pi update` skips them, so bump them here.
+# A filter that loads one file starts with `!**`: `pi config` rewrites the `+` pattern it switches, and without the exclusion
+# the package's other files would load.
 # Catppuccin Mocha with only official palette colors, matching Herdr, Ghostty, and SketchyBar; the filter loads Mocha alone.
-THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["themes/catppuccin-mocha.json"]}
+THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["!**", "+themes/catppuccin-mocha.json"]}
 # Both monitors register the same tools, so the installer switches their settings entry in one step.
 UPSTREAM_MONITOR = "npm:pi-loop-monitor"
 MONITOR_PACKAGE = "npm:pi-todo-monitor@0.2.0"
@@ -48,7 +50,7 @@ RETIRED_SOURCES = ("git:github.com/wayne930242/pi-antigravity", "npm:pi-antigrav
                    "npm:@injaneity/pi-computer-use")
 # pi-code loads only claude-rules.ts, which reads each project's .claude/rules as Claude Code does;
 # its other extensions duplicate the todo, MCP, subagent, and web packages below.
-CLAUDE_RULES_PACKAGE = {"source": CLAUDE_RULES_SOURCE, "extensions": ["extensions/claude-rules.ts"]}
+CLAUDE_RULES_PACKAGE = {"source": CLAUDE_RULES_SOURCE, "extensions": ["!**", "+extensions/claude-rules.ts"]}
 PACKAGES = [
     BRIDGE_SOURCE,
     "npm:pi-mcp-adapter@7.0.1",
