@@ -26,11 +26,15 @@ def apply(ctx: Context) -> None:
     old = ctx.state.pop("orca_skill_filters", None)
     record = ctx.state.setdefault("skill_filters", old or {"created": "skills" not in settings, "added": []})
     wanted = exclusions(ctx)
+    # A pattern the last install left in place and settings no longer hold was taken out by the user, who wants that skill.
+    # Settings without the key were reset. Patterns outside this run's choice leave the list before the save below.
+    installed = [pattern for pattern in record.get("installed", []) if pattern in wanted] if "skills" in settings else []
+    record["installed"] = installed
     for pattern in record["added"]:
         if pattern not in wanted and pattern in skills:
             skills.remove(pattern)
     for pattern in wanted:
-        if pattern not in skills:
+        if pattern not in skills and pattern not in installed:
             skills.append(pattern)
             if pattern not in record["added"]:
                 record["added"].append(pattern)
@@ -39,12 +43,16 @@ def apply(ctx: Context) -> None:
     settings["skills"] = skills
     write_json(ctx.settings_path, settings)
     record["added"] = [pattern for pattern in record["added"] if pattern in wanted]
+    record["installed"] = wanted
 
 
 def restore(ctx: Context) -> None:
     record = ctx.state.get("skill_filters") or ctx.state.get("orca_skill_filters")
     if not record:
         return
+    # An install after an uninstall that stopped halfway hides the skills again.
+    if record.pop("installed", None):
+        ctx.save()
     settings = read_json(ctx.settings_path)
     skills = settings.get("skills")
     if isinstance(skills, list):

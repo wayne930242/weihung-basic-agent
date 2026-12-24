@@ -114,12 +114,13 @@ def user_monitor(ctx: Context, current: list[Package]) -> Package | None:
     saved = [p for p in ctx.state.get("previous_packages", []) if package_id(p, ctx.agent_dir) in MONITOR_IDS]
     where = str(ctx.settings_path) if ctx.first_install else f"previous_packages in {ctx.home / MARKER}"
     if not saved:
-        # The fork pin can advance before the next install. Basic writes strings, never filtered objects.
+        # The fork pin can advance before the next install. An object is the user's own unless an install recorded the package:
+        # then it is Basic's entry with the user's filters.
         for package in [*current, *ctx.state.get("retired_packages", [])]:
             identity = package_id(package, ctx.agent_dir)
             if identity == UPSTREAM_MONITOR and package != LEGACY_MONITOR_PIN:
                 saved.append(package)
-            elif identity == FORK_MONITOR and isinstance(package, dict):
+            elif identity == FORK_MONITOR and isinstance(package, dict) and identity not in ctx.state.get("installed_packages", {}):
                 saved.append(package)
         where = str(ctx.settings_path)
     if len({package_id(p, ctx.agent_dir) for p in saved}) > 1:
@@ -216,17 +217,62 @@ def local_packages(state: State) -> list[Package]:
 
 
 def without_upstream_ttsr(package: Package) -> Package:
-    """Load TTSR only from basic, including when anchorloop still ships its own copy."""
+    """Load TTSR only from basic, including when anchorloop still ships its own copy, unless the user's filters name that file."""
     entry = package if isinstance(package, dict) else {"source": package}
     extensions = entry.get("extensions")
-    exclusion = "-pi/ttsr.ts"
-    if extensions == [] or (extensions and exclusion in extensions):
+    upstream = "pi/ttsr.ts"
+    if extensions == [] or any(pattern.lstrip("+-!") == upstream for pattern in extensions or []):
         return entry
-    return {**entry, "extensions": [*(extensions or []), exclusion]}
+    return {**entry, "extensions": [*(extensions or []), f"-{upstream}"]}
 
 
-def plan(ctx: Context) -> None:
-    """Record which package sources this run uses and what settings held before the first install."""
+def package_filters(value: Package) -> dict:
+    return {key: filters for key, filters in value.items() if key != "source"} if isinstance(value, dict) else {}
+
+
+def with_user_filters(package: Package, current: Package | None, recorded: dict) -> Package:
+    """The installer's entry, keeping each filter in settings that differs from the one the last install recorded."""
+    source = package_source(package)
+    if current is not None and not source.startswith(("npm:", "git:")):
+        # Registry and git specs are written as declared; `pi install` records a local path relative to the agent directory.
+        source = package_source(current)
+    changed = {key: value for key, value in package_filters(current or "").items() if value != recorded.get(key)}
+    filters = {**package_filters(package), **changed}
+    return {"source": source, **filters} if filters else source
+
+
+def record_removals(ctx: Context, settings: dict, asked_for: list[Package]) -> None:
+    """Note the packages the user removed since an install added them, before this run changes settings itself.
+
+    `installed_packages` maps each package an install added to the filters the installer gave it. It keeps only what this run
+    owns and settings still hold, so a package this run drops, or fails to put back, never reads as the user's removal.
+    """
+    state, agent_dir = ctx.state, ctx.agent_dir
+    recorded = state.get("installed_packages", {})
+    present = {package_id(value, agent_dir) for value in settings.get("packages", [])}
+    # `pi remove` leaves an empty list; settings without one were reset.
+    missing = recorded.keys() - present if "packages" in settings else set()
+    kept = present | {package_id(value, agent_dir) for value in asked_for}
+    if UPSTREAM_MONITOR in present:
+        # The fork replaces it, and a failed switch puts it back in the fork's place.
+        kept.add(FORK_MONITOR)
+    state["removed_packages"] = sorted((missing | set(state.get("removed_packages", []))) - kept)
+    owned = {package_id(value, agent_dir) for value in owned_packages(state) + local_packages(state)}
+    state["installed_packages"] = {identity: filters for identity, filters in recorded.items() if identity in present & owned}
+
+
+def pi_install(ctx: Context, package: Package) -> None:
+    external.run(["pi", "install", package_source(package)], ctx.home)
+    # Recorded at once: the user may remove a package that a later failed run added. Its filters come with the final write.
+    ctx.state.setdefault("installed_packages", {}).setdefault(package_id(package, ctx.agent_dir), {})
+    ctx.save()
+
+
+def plan(ctx: Context, asked_for: list[Package] | None = None) -> None:
+    """Record which package sources this run uses, what settings held before the first install, and what the user removed since.
+
+    `asked_for` names packages an option of this run asks to have again.
+    """
     state = ctx.state
     # A source that changed form (checkout to npm or back, or the git install aaaav had before 1.0, or pi-aaaav before its rename) leaves settings;
     # so does a straw-boss checkout from before Straw Boss moved to the pi-straw-boss npm package, and a local pi-herdr-agents
@@ -244,11 +290,13 @@ def plan(ctx: Context) -> None:
         elif key in state:
             ctx.gone_plugins.append(state.pop(key))
     state["overlay_plugins"] = list(declared)
-    current = read_json(ctx.settings_path).get("packages", [])
+    settings = read_json(ctx.settings_path)
+    current = settings.get("packages", [])
     state.setdefault("previous_packages", current)
     user_monitor(ctx, current)
     state.setdefault("retired_packages", [package for package in current if obsolete_pin(package)])
     state.setdefault("integration_installed", not ctx.first_install)
+    record_removals(ctx, settings, asked_for or [])
 
 
 # Each desktop CLI records whether it was present before Basic installed it.
@@ -349,7 +397,7 @@ def install_pins(ctx: Context, pinned: list[Package]) -> None:
         index, rollback = active.get(preferred, active[UPSTREAM_MONITOR])
         write_json(ctx.settings_path, {**settings, "packages": [*others, MONITOR_PACKAGE]})
         try:
-            external.run(["pi", "install", MONITOR_PACKAGE], ctx.home)
+            pi_install(ctx, MONITOR_PACKAGE)
         except (OSError, subprocess.CalledProcessError, KeyboardInterrupt):
             # Undo only this switch: another session may have saved preferences or installed a package meanwhile.
             latest = read_json(ctx.settings_path)
@@ -359,7 +407,7 @@ def install_pins(ctx: Context, pinned: list[Package]) -> None:
             raise
         pinned = [p for p in pinned if p != MONITOR_PACKAGE]
     for package in pinned:
-        external.run(["pi", "install", package_source(package)], ctx.home)
+        pi_install(ctx, package)
 
 
 def apply(ctx: Context) -> None:
@@ -372,7 +420,12 @@ def apply(ctx: Context) -> None:
     # An install profile's drops leave settings like any retired package, for this run only: the default profile installs them again.
     retired_ids |= {package_id(package, agent_dir) for package in profile_dropped(state)}
     headless = unattended.is_unattended(ctx.profile)
-    pinned = owned_packages(state)
+    removed = set(state["removed_packages"])
+    pinned = [package for package in owned_packages(state) if package_id(package, agent_dir) not in removed]
+    local = [package for package in local_packages(state) if package_id(package, agent_dir) not in removed]
+    owned_ids = {package_id(value, agent_dir) for value in pinned + local}
+    # `pi install` moves an anchorloop bump in place; removing the old version first would lose the user's filters.
+    retired_ids -= owned_ids
     if not ctx.skip_external:
         herdr_enabled = state.get("herdr_enabled", True)
         if herdr_enabled:
@@ -400,7 +453,8 @@ def apply(ctx: Context) -> None:
             if package_id(package, agent_dir) in retired_ids:
                 external.run(["pi", "remove", package_source(package)], home)
         remove_retired_installs(agent_dir, home)
-        external.run(["pi", "install", state["anchorloop"]], home)
+        if state["anchorloop"] in local:
+            pi_install(ctx, state["anchorloop"])
         if headless:
             # The pi-skills clone and the statechart skill (needs Java) are desktop-side tools; a switch from the default
             # profile takes them back out. Linear's ttt stays: agents there use it in a project where a person ran
@@ -411,27 +465,38 @@ def apply(ctx: Context) -> None:
         else:
             resources.install_ported_resources(home, state, ctx.force)
         ctx.save()
-        external.run(["pi", "install", LOCAL_PACKAGE], home)
+        if LOCAL_PACKAGE in local:
+            pi_install(ctx, LOCAL_PACKAGE)
         for key in plugin_keys(state):
-            if state.get(key):
+            if state.get(key) in local:
                 external.run_optional_plugin("install", home, state[key])
     settings = read_json(settings_path)
     current = settings.get("packages", [])
-    owned = pinned + local_packages(state)
-    owned_ids = {package_id(value, agent_dir) for value in owned}
+    entries: dict[str, Package] = {}
+    for value in current:
+        entries.setdefault(package_id(value, agent_dir), value)
     unmanaged = [value for value in current
                  if package_id(value, agent_dir) not in owned_ids | retired_ids and not obsolete_pin(value)]
-    # Registry and git specs are written as declared; `pi install` records a local path relative to the agent directory.
-    declared = [source if package_source(source).startswith(("npm:", "git:")) else
-                next((value for value in current if package_id(value, agent_dir) == package_id(source, agent_dir)), source)
-                for source in owned]
-    anchorloop_id = package_id(state["anchorloop"], agent_dir)
-    declared = [without_upstream_ttsr(value) if package_id(value, agent_dir) == anchorloop_id else value for value in declared]
+    declared = []
+    filters = {}
+    for package in pinned + local:
+        identity = package_id(package, agent_dir)
+        recorded = state["installed_packages"].get(identity, {})
+        if package == state["anchorloop"]:
+            package = without_upstream_ttsr(package)
+            declared.append(without_upstream_ttsr(with_user_filters(package, entries.get(identity), recorded)))
+        else:
+            declared.append(with_user_filters(package, entries.get(identity), recorded))
+        filters[identity] = package_filters(package)
     gone_ids = {package_id(value, agent_dir) for value in ctx.gone_plugins}
     settings["packages"] = [value for value in unique_packages(unmanaged + declared, agent_dir)
                             if package_id(value, agent_dir) not in gone_ids]
     write_json(settings_path, settings)
+    state["installed_packages"] = filters
     state.pop("latest_displaced")
+    left_out = sorted(removed & {package_id(value, agent_dir) for value in owned_packages(state) + local_packages(state)})
+    if left_out:
+        print(f"Left out because you removed them: {', '.join(left_out)}. `pi install <package>` brings one back.")
 
 
 def restore_installs(ctx: Context, pending: list[Package]) -> None:
@@ -451,6 +516,9 @@ def restore(ctx: Context) -> None:
     home, state, agent_dir, settings_path = ctx.home, ctx.state, ctx.agent_dir, ctx.settings_path
     installed = read_json(settings_path).get("packages", [])
     monitor = user_monitor(ctx, installed)
+    # An install after an uninstall that stopped halfway must not take the missing packages for the user's removals.
+    if state.pop("installed_packages", None):
+        ctx.save()
     resources.uninstall_ported_resources(home, state)
     previous_packages = unique_packages(state.get("previous_packages", []), agent_dir)
     prior = {package_id(value, agent_dir): value for value in previous_packages}

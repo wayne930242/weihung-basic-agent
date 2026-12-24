@@ -8,6 +8,7 @@ from . import agy, agy_config, browser, configs, instructions, overlay_tools, pa
 from .context import Context
 from .jsonfile import read_json
 from .paths import MARKER, overlay_root
+from .pins import CLAUDE_RULES_PACKAGE
 
 
 class Step(NamedTuple):
@@ -71,7 +72,8 @@ def install(home: Path, skip_external: bool, force: bool, profile: str | None = 
     # Planning writes nothing, so an install that stops at its first step leaves no marker behind.
     configs.overlay_servers()
     overlay_tools.pins()
-    packages.plan(ctx)
+    # --claude-rules asks for its package again, also after a `pi remove`.
+    packages.plan(ctx, asked_for=[CLAUDE_RULES_PACKAGE] if claude_rules else [])
     for step in STEPS:
         step.apply(ctx)
         ctx.save()
