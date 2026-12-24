@@ -93,7 +93,7 @@ class MonitorSwitchTests(unittest.TestCase):
             self.assertEqual(self.monitors(), [self.replacement])
             self.assertEqual(anchorloop_entries(installed), [ANCHORLOOP_ENTRY])
             self.assertEqual([p for p in installed if packages.package_id(p, self.agent) == "npm:pi-todo-ledger"],
-                             ["npm:pi-todo-ledger@0.22.2"])
+                             ["npm:pi-todo-ledger@0.23.0"])
         run_script("uninstall.sh", self.home, "--skip-external")
         self.assertEqual(json.loads(self.settings.read_text())["packages"], [original])
 
