@@ -63,7 +63,7 @@ A GPT main sends its code to a fresh `reviewer` instead of self-reviewing and us
 A 15–18 min `claude-bridge` stall notice can mask hours: check session `.jsonl` mtime and worktree commits before respawning.
 Launch at most 3–4 subagents per message.
 
-Brief by `agent-terse` and `~/.pi/agent/rules/briefing.md`, plus cwd, role and `solutionSpace`. Give each parallel writer a separate `git worktree add ~/.herdr/worktrees/<repo>/<branch>` checkout as `cwd`.
+Brief by `agent-terse` and rule `briefing.md`, plus cwd, role and `solutionSpace`. Give each parallel writer a separate `git worktree add ~/.herdr/worktrees/<repo>/<branch>` checkout as `cwd`.
 
 ## AI pretraining
 
