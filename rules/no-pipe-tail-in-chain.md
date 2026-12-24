@@ -1,7 +1,7 @@
 ---
 description: "A failing command piped to tail or head does not continue an && chain into a commit or release"
 condition: '^(?![\s\S]*pipefail)[\s\S]*\|\s*(tail|head)\b[^|;&\n]*&&(?:[\s\S]*(?:[\n;(]|&&))?\s*(?:git(?:\s+-C\s+\S+)*\s+(?:commit|push|tag)|(?:npm|bun)\s+publish)\b'
-scope: "tool:bash"
+scope: "tool:bash, tool:MonitorCreate"
 repeatMode: after-gap
 repeatGap: 1
 lesson: Piping a test through `| tail -1` inside an && chain

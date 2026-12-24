@@ -5,7 +5,7 @@ condition:
   - '(?:^|[\n;(`]|(?<!\\)[|&])\s*cd\s+/\s*(?:&&|;)[^\n]*\btar\s'
   - '(?:^|[\n;(`]|(?<!\\)[|&])\s*(?:sudo\s+)?dpkg-deb\s+(?:-x|-X|--extract|--vextract)\s+\S+\s+/(?:\s|$|[;&|])'
   - '(?:^|[\n;(`]|(?<!\\)[|&])\s*(?:sudo\s+)?unzip\b[^\n;&|]*\s-d\s+/(?:\s|$|[;&|])'
-scope: "tool:bash"
+scope: "tool:bash, tool:MonitorCreate"
 repeatMode: after-gap
 repeatGap: 1
 lesson: never extract any archive directly onto /

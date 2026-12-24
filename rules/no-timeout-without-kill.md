@@ -1,7 +1,7 @@
 ---
 description: "A shell timeout escalates to SIGKILL so a command that ignores SIGTERM cannot outlive it"
 condition: '(?:^|[\n;(`]|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|time)\s+)*g?timeout\s+(?:(?!-k|--kill-after|-s\s*(?:KILL|SIGKILL|9)\b|--signal=(?:KILL|SIGKILL|9)\b)(?:-s\s+\S+|-\S+)\s+)*\d+(?:\.\d+)?[smhd]?\s+\S'
-scope: "tool:bash"
+scope: "tool:bash, tool:MonitorCreate"
 repeatMode: after-gap
 repeatGap: 1
 lesson: Running tests as `timeout <N> cmd` without `-k`

@@ -1,7 +1,7 @@
 ---
 description: "Agents stop only the processes they started"
 condition: '(?:^|[\n;(`]|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*(?:pkill|killall)\b'
-scope: "tool:bash"
+scope: "tool:bash, tool:MonitorCreate"
 repeatMode: after-gap
 repeatGap: 1
 blocks:

@@ -1,7 +1,7 @@
 ---
 description: "Agents stage files by name"
 condition: '(?:^|[\n;(`]|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*git(?:\s+-C\s+\S+)*\s+add\b[^\n;&|]*\s(-A|--all|\.)(?=\s|$|[;&|])'
-scope: "tool:bash"
+scope: "tool:bash, tool:MonitorCreate"
 repeatMode: after-gap
 repeatGap: 1
 blocks:

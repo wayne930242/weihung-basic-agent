@@ -329,7 +329,7 @@ export function interrupts(rule: Rule, source: Source): boolean {
 
 /**
  * The text a tool call contributes to matching: the new source for write/edit, the command
- * for bash, and the raw JSON arguments for every other tool.
+ * for bash and MonitorCreate, and the raw JSON arguments for every other tool.
  */
 export function toolDigest(toolName: string, input: Record<string, unknown>): { digest: string; filePaths: string[] } {
 	const filePaths = [input.path, input.file_path, ...(Array.isArray(input.paths) ? input.paths : [])].filter(
@@ -340,7 +340,7 @@ export function toolDigest(toolName: string, input: Record<string, unknown>): { 
 		const added = input.edits.map((edit) => (edit as { newText?: unknown }).newText).filter((t) => typeof t === "string");
 		return { digest: added.join("\n"), filePaths };
 	}
-	if (toolName === "bash" && typeof input.command === "string") return { digest: input.command, filePaths };
+	if (toolName === "bash" || toolName === "MonitorCreate") return { digest: typeof input.command === "string" ? input.command : "", filePaths };
 	return { digest: JSON.stringify(input), filePaths };
 }
 

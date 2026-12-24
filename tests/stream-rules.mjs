@@ -10,6 +10,10 @@ import { audit, loadStreamRules, readLessons } from "../scripts/lesson-audit.mjs
 // STREAM_RULES_DIR proves another repository's `.pi/rules` with the same harness.
 const rules = loadStreamRules(process.env.STREAM_RULES_DIR);
 
+/** The shell tools a rule's scope names. */
+const shellTools = (rule) => ["bash", "MonitorCreate"].filter((name) =>
+  rule.scope.allowAnyTool || rule.scope.toolScopes.some(({ toolName }) => toolName === name.toLowerCase()));
+
 test("the repository ships stream rules", () => {
   assert.ok(rules.length > 0);
 });
@@ -21,16 +25,19 @@ for (const { name, rule, warnings, blocks, allows } of rules) {
     assert.ok(blocks.length > 0, "needs a `blocks` fixture: the recorded mistake the rule must stop");
     assert.ok(allows.length > 0, "needs an `allows` fixture: a safe neighbor the rule must let through");
     const manager = new TtsrManager([rule]);
-    const blocksBash = (command) => manager.check(command, { source: "tool", toolName: "bash", filePaths: [] })
-      .some((matched) => interrupts(matched, "tool"));
-    for (const command of blocks) assert.ok(blocksBash(command), `should block: ${command}`);
-    for (const command of allows) assert.ok(!blocksBash(command), `should allow: ${command}`);
+    assert.ok(shellTools(rule).length > 0, "its scope names bash or MonitorCreate");
+    for (const toolName of shellTools(rule)) {
+      const blocked = (command) => manager.check(command, { source: "tool", toolName, filePaths: [] })
+        .some((matched) => interrupts(matched, "tool"));
+      for (const command of blocks) assert.ok(blocked(command), `${toolName} should block: ${command}`);
+      for (const command of allows) assert.ok(!blocked(command), `${toolName} should allow: ${command}`);
+    }
   });
 }
 
 const ownRules = { skip: Boolean(process.env.STREAM_RULES_DIR) && "uses this repository's rules" };
 
-test("the basic extension discovers user rules and blocks each recorded bash mistake on repeated calls", ownRules, (t) => {
+test("the basic extension discovers user rules and blocks each recorded mistake on repeated calls", ownRules, (t) => {
   const home = mkdtempSync(join(tmpdir(), "basic-ttsr-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   symlinkSync(fileURLToPath(new URL("../rules", import.meta.url)), join(home, "rules"));
@@ -50,15 +57,19 @@ test("the basic extension discovers user rules and blocks each recorded bash mis
     else process.env.PI_CODING_AGENT_DIR = previous;
   }
   const toolCall = handlers.get("tool_call");
-  for (const { name, blocks } of rules) {
-    for (const command of blocks) {
-      for (const toolCallId of ["first", "repeat"]) {
-        const result = toolCall({ toolName: "bash", input: { command }, toolCallId }, ctx);
-        assert.equal(result?.block, true, command);
-        assert.ok(result.reason.includes(`<rule name="${name}" blocking>`), command);
+  for (const { name, rule, blocks } of rules) {
+    for (const toolName of shellTools(rule)) {
+      for (const command of blocks) {
+        for (const toolCallId of ["first", "repeat"]) {
+          const result = toolCall({ toolName, input: { command }, toolCallId }, ctx);
+          assert.equal(result?.block, true, `${toolName}: ${command}`);
+          assert.ok(result.reason.includes(`<rule name="${name}" blocking>`), `${toolName}: ${command}`);
+        }
       }
     }
   }
+  const paneMonitor = { herdrPaneId: "w1-2", onSignal: "Check the worker (git stash is off limits)" };
+  assert.equal(toolCall({ toolName: "MonitorCreate", input: paneMonitor, toolCallId: "pane" }, ctx), undefined);
   assert.equal(toolCall({ toolName: "bash", input: { command: "git status" }, toolCallId: "safe" }, ctx), undefined);
 });
 

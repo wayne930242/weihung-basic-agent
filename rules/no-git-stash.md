@@ -1,7 +1,7 @@
 ---
 description: "Agents do not use git stash"
 condition: '(?:^|[\n;(`]|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*git(?:\s+-C\s+\S+)*\s+stash\b(?!\s+(?:list|pop)\b)'
-scope: "tool:bash"
+scope: "tool:bash, tool:MonitorCreate"
 repeatMode: after-gap
 repeatGap: 1
 blocks:

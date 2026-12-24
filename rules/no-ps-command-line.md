@@ -1,7 +1,7 @@
 ---
 description: "Agents list processes by name, not by full command line"
 condition: '(?:^|[\n;(`]|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*(?:ps(?=\s)[^\n;&|]*(\b(command|args|cmd)\b|\s-[a-zA-Z]*f\b|\s[a-z]*x\b)|pgrep(?=\s)(?=[^\n;&|]*\s-[a-zA-Z]*f)(?=[^\n;&|]*\s-[a-zA-Z]*[la]))'
-scope: "tool:bash"
+scope: "tool:bash, tool:MonitorCreate"
 repeatMode: after-gap
 repeatGap: 1
 blocks:
