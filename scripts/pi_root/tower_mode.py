@@ -4,12 +4,19 @@ The box reads its pickup mode from hq through it before every ticket claim and e
 profile installs it; a run under another profile takes it back out.
 """
 
+from collections.abc import Iterator
+
 from . import resources, unattended
 from .context import Context
 from .paths import ROOT
 
 LINK = ".local/bin/tower-mode"
 SOURCE = ROOT / "scripts/tower-mode.mjs"
+
+
+def conflicts(ctx: Context) -> Iterator[str]:
+    if unattended.is_unattended(ctx.profile):
+        yield from resources.taken(ctx, LINK, str(SOURCE))
 
 
 def apply(ctx: Context) -> None:

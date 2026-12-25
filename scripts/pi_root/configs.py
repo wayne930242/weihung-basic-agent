@@ -440,10 +440,16 @@ def _drop_empty_parent(settings: dict, entry: str) -> None:
 
 
 def overlay_claude_conflicts(ctx: Context) -> Iterator[str]:
+    desired = overlay_claude_settings()
+    if not desired:
+        return  # nobody manages the file, so it is not read
     path = ctx.home / ".claude/settings.json"
     settings = read_json(path)
     installed = ctx.state.get("installed_claude_settings", {})
-    for entry, value in overlay_claude_settings().items():
+    for parent in sorted({entry.split(".", 1)[0] for entry in desired if "." in entry}):
+        if not isinstance(settings.get(parent, {}), dict):
+            yield f"{path} `{parent}` is not an object"
+    for entry, value in desired.items():
         container, key = _claude_slot(settings, entry, create=False)
         if container is not None and container.get(key) not in (None, value, installed.get(entry)):
             yield (f"{path} `{entry}` differs from the overlay's claude/settings.json; move the change into "
@@ -739,14 +745,20 @@ def _restore_reserve(overrides: dict, key: str, reserve: int, prior: dict | None
 
 
 def compaction_conflicts(ctx: Context) -> Iterator[str]:
-    compaction = read_json(ctx.settings_path).get("compaction")
-    overrides = compaction.get("modelOverrides") if isinstance(compaction, dict) else None
+    compaction = read_json(ctx.settings_path).get("compaction", {})
+    if not isinstance(compaction, dict):
+        yield f"{ctx.settings_path} compaction must be an object"
+        return
+    overrides = compaction.get("modelOverrides", {})
     if not isinstance(overrides, dict):
+        yield f"{ctx.settings_path} compaction.modelOverrides must be an object"
         return
     installed = _installed_reserves(ctx.state, overrides)
     for key, rule in COMPACTION_OVERRIDES.items():
-        entry = overrides.get(key)
-        if isinstance(entry, dict) and entry.get("reserveTokens") not in (None, rule["reserveTokens"], installed.get(key)):
+        entry = overrides.get(key, {})
+        if not isinstance(entry, dict):
+            yield f"{ctx.settings_path} compaction.modelOverrides[{key}] must be an object"
+        elif entry.get("reserveTokens") not in (None, rule["reserveTokens"], installed.get(key)):
             yield f"{ctx.settings_path} {key} reserveTokens differs from pi/compaction.json; rerun with --force to replace it"
 
 

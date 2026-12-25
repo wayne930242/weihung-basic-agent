@@ -20,10 +20,12 @@ server had before the first install. Only the default profile writes them, on a 
 the ~/.gemini folders install created once they are empty.
 """
 
+import hashlib
 import json
 import re
 import shlex
 import sys
+from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
 
@@ -269,6 +271,14 @@ def restore_maestro_hook(ctx: Context) -> str:
         outcome = f"the {name} group was already absent"
     del ctx.state[HOOK_RECORD]
     return outcome
+
+
+def conflicts(ctx: Context) -> Iterator[str]:
+    """The two generated files; the servers and hook groups are read when the step runs."""
+    if unattended.is_unattended(ctx.profile) or not agy.on_path():
+        return
+    for key, text in ((RULES, rules_text(ctx.profile, browser.selected(ctx.state))), (SKILLS_MANIFEST, skills_manifest(ctx))):
+        yield from resources.taken(ctx, str(key), hashlib.sha256(text.encode()).hexdigest())
 
 
 def apply(ctx: Context) -> None:

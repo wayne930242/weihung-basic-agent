@@ -349,6 +349,7 @@ If the remembered file is missing or invalid, fix it, pass a new `--models-file 
 Uninstall restores the previous route settings without reading the override file.
 
 If the home `models` has a hand edit that differs from both the last installed value and the selected source, the install stops.
+Move the edit into the source file or rerun with `--force` to replace it.
 To change a model on one machine, change its models file and install, in this order; a home file that already holds the same values is no conflict:
 
 ```sh
@@ -358,7 +359,6 @@ bash scripts/install.sh --models-file ~/.pi/agent/models-of-this-machine.json
 ```
 
 Two places are read only while their step runs, so `--check` does not name a hand edit in them: Antigravity's own server list and hook groups, and the `/ttt-*` prompts.
-Move the edit into the source file or rerun with `--force` to replace it.
 After installing changed routes, reload pi.
 Thinking levels are set per dispatch, not in configuration.
 

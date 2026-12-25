@@ -60,17 +60,21 @@ def held(destination: Path) -> str | None:
     return hashlib.sha256(destination.read_bytes()).hexdigest() if destination.is_file() else None
 
 
+def taken(ctx: Context, key: str, wanted: str) -> Iterator[str]:
+    """Whether the place of a managed file or link holds what `managed_resource` would refuse to replace."""
+    destination, record = ctx.home / key, ctx.state.get("ported_resources", {}).get(key)
+    if (destination.exists() or destination.is_symlink()) and held(destination) != (record.get("installed") if record else wanted):
+        yield f"{destination} exists; use --force to back it up"
+
+
 def link_conflicts(ctx: Context) -> Iterator[str]:
     """The links install makes whose place somebody else took. The prompts of ttt are known only once it is fetched."""
     prefix = ctx.home / TTT_PREFIX / "node_modules"
     links = {TTT_SKILL: prefix / "team-toon-tack/skills/managing-linear-tasks", TTT_CLI: prefix / ".bin/ttt"}
     if not unattended.is_unattended(ctx.profile):
         links |= {JANITOR: JANITOR_SOURCE, PI_SKILLS_LINK: ctx.home / PI_SKILLS_CLONE, STATECHART_LINK: ctx.home / STATECHART_ROOT / "skill"}
-    records = ctx.state.get("ported_resources", {})
     for link, source in ({} if ctx.skip_external else links).items():
-        destination, record = ctx.home / link, records.get(str(link))
-        if (destination.exists() or destination.is_symlink()) and held(destination) != (record.get("installed") if record else str(source)):
-            yield f"{destination} exists; use --force to back it up"
+        yield from taken(ctx, str(link), str(source))
 
 
 def managed_resource(home: Path, state: State, destination: Path, source: Path | bytes, force: bool = False, link: bool = False) -> None:

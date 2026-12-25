@@ -47,9 +47,9 @@ STEPS = (
 )
 
 
-# What each step would refuse, in the order of the steps; agy's own files are read only when its step runs.
+# What each step would refuse, in the order of the steps; agy's servers and hook groups are read only when its step runs.
 CONFLICTS = (instructions.conflicts, configs.herdr_model_conflicts, configs.overlay_model_conflicts, configs.overlay_server_conflicts,
-             configs.overlay_claude_conflicts, configs.compaction_conflicts, resources.link_conflicts)
+             configs.overlay_claude_conflicts, configs.compaction_conflicts, tower_mode.conflicts, resources.link_conflicts, agy_config.conflicts)
 
 
 def context(home: Path, skip_external: bool, force: bool, profile: str | None = None,

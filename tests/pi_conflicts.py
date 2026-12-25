@@ -7,9 +7,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+from pi_root import agy, agy_config, resources, steps
 from support.pi import path_without_agy, run_script
 
 os.environ["PATH"] = path_without_agy()
@@ -118,6 +120,65 @@ class ConflictTests(unittest.TestCase):
         self.install("--models-file", str(own))
         self.assertEqual(json.loads(config.read_text())["models"]["tasks"]["coding"], ["acme/one"])
         self.assertIn("No conflicts", self.install("--check").stdout)
+
+    def test_the_unattended_command_in_the_way_is_named(self) -> None:
+        command = self.home / ".local/bin/tower-mode"
+        command.parent.mkdir(parents=True)
+        command.write_text("mine")
+        before = snapshot(self.home)
+        failed = self.install("--profile", "unattended", check=False)
+        self.assertEqual(failed.stderr.count(str(command.relative_to(self.home))), 1, failed.stderr)
+        self.assertEqual(snapshot(self.home), before)
+        self.install()
+
+    def test_claude_settings_nobody_manages_are_not_read(self) -> None:
+        (self.overlay / "claude/settings.json").unlink()
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir(parents=True)
+        settings.write_text("{ // mine\n}")
+        self.install()
+        self.assertEqual(settings.read_text(), "{ // mine\n}")
+
+    def test_a_value_of_the_wrong_kind_is_named_before_anything_changes(self) -> None:
+        (self.overlay / "claude/settings.json").write_text(json.dumps({"env": {"ACME": "1"}}))
+        for path, value, named in ((self.home / ".claude/settings.json", {"env": "x"}, "`env` is not an object"),
+                                   (self.agent / "settings.json", {"compaction": "x"}, "compaction must be an object"),
+                                   (self.agent / "settings.json", {"compaction": {"modelOverrides": []}}, "modelOverrides must be an object"),
+                                   (self.agent / "settings.json", {"compaction": {"modelOverrides": {OPUS: 1}}}, f"modelOverrides[{OPUS}] must be an object")):
+            with self.subTest(named=named):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(value))
+                before = snapshot(self.home)
+                self.assertIn(named, self.install(check=False).stderr)
+                self.assertEqual(snapshot(self.home), before)
+                path.unlink()
+
+    def context(self, **options):
+        return steps.context(self.home, False, False, **options)
+
+    def test_a_link_of_a_fetched_tool_in_the_way_is_named(self) -> None:
+        self.assertEqual(list(resources.link_conflicts(self.context())), [])
+        cli = self.home / resources.TTT_CLI
+        cli.parent.mkdir(parents=True)
+        cli.symlink_to(self.home / resources.TTT_PREFIX / "node_modules/.bin/ttt")
+        self.assertEqual(list(resources.link_conflicts(self.context())), [], "the link install makes")
+        cli.unlink()
+        cli.write_text("mine")
+        self.assertEqual(list(resources.link_conflicts(self.context())), [f"{cli} exists; use --force to back it up"])
+        ctx = self.context()
+        ctx.state["ported_resources"] = {str(resources.TTT_CLI): {"installed": resources.held(cli)}}
+        self.assertEqual(list(resources.link_conflicts(ctx)), [], "what install wrote")
+
+    def test_the_two_files_written_for_antigravity_are_named(self) -> None:
+        with mock.patch.object(agy, "on_path", return_value=True):
+            self.assertEqual(list(agy_config.conflicts(self.context())), [])
+            for key in (agy_config.RULES, agy_config.SKILLS_MANIFEST):
+                (self.home / key).parent.mkdir(parents=True, exist_ok=True)
+                (self.home / key).write_text("mine")
+            self.assertEqual(len(list(agy_config.conflicts(self.context()))), 2)
+            self.assertEqual(list(agy_config.conflicts(self.context(profile="unattended"))), [])
+        with mock.patch.object(agy, "on_path", return_value=False):
+            self.assertEqual(list(agy_config.conflicts(self.context())), [])
 
 
 if __name__ == "__main__":
