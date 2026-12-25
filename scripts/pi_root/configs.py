@@ -97,6 +97,42 @@ def restore_default_model(ctx: Context) -> None:
     write_json(ctx.settings_path, settings)
 
 
+def installed_model_ids(ctx: Context) -> list[str]:
+    """pi's default model and every subagent model of the install profile, in first-seen order."""
+    profile = ctx.state.get("profile", unattended.DEFAULT)
+    models = read_json(HERDR_MODELS_UNATTENDED if unattended.is_unattended(profile) else HERDR_MODELS)
+    ids = [f"{DEFAULT_MODEL['defaultProvider']}/{DEFAULT_MODEL['defaultModel']}", models["default"], *models["agents"].values()]
+    ids += [model for candidates in models["tasks"].values() for model in candidates]
+    return list(dict.fromkeys(ids))
+
+
+def apply_enabled_models(ctx: Context) -> None:
+    """Add the models this install routes to into a user's `enabledModels`, so `/model` and pi's startup can pick them.
+
+    Without the key pi enables every model, so install leaves it absent; it never reorders or removes the user's entries."""
+    settings = read_json(ctx.settings_path)
+    enabled = settings.get("enabledModels")
+    if not isinstance(enabled, list):
+        return
+    added = [model for model in installed_model_ids(ctx) if model not in enabled]
+    if not added:
+        return
+    enabled.extend(added)
+    write_json(ctx.settings_path, settings)
+    ctx.state["added_enabled_models"] = list(dict.fromkeys([*ctx.state.get("added_enabled_models", []), *added]))
+
+
+def restore_enabled_models(ctx: Context) -> None:
+    added = ctx.state.get("added_enabled_models")
+    if not added:
+        return
+    settings = read_json(ctx.settings_path)
+    enabled = settings.get("enabledModels")
+    if isinstance(enabled, list):
+        settings["enabledModels"] = [model for model in enabled if model not in added]
+        write_json(ctx.settings_path, settings)
+
+
 def restore_ui(ctx: Context) -> None:
     state = ctx.state
     settings = read_json(ctx.settings_path)

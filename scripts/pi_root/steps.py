@@ -30,6 +30,7 @@ STEPS = (
     Step("ui", configs.apply_ui, configs.restore_ui),
     Step("default-model", configs.apply_default_model, configs.restore_default_model),
     Step("herdr-models", configs.apply_herdr_models, configs.restore_herdr_models),
+    Step("enabled-models", configs.apply_enabled_models, configs.restore_enabled_models),
     Step("overlay-models", configs.apply_overlay_models, configs.restore_overlay_models),
     Step("overlay-mcp", configs.apply_overlay_servers, configs.restore_overlay_servers),
     Step("overlay-uv-tools", overlay_tools.apply, overlay_tools.restore),
