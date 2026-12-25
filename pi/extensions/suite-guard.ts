@@ -14,7 +14,7 @@ const VALUED = new Set([
   "--configuration", "--logger", "-l", "--verbosity", "-v", "--results-directory", "--collect", "-f", "--framework", "--with", "--extra", "--group", "--python",
 ]);
 /** With one of these a run takes a part of the tests, or none. */
-const NARROW = /^(?:-t|-k|-m|-g|-w|-C|--(?:testNamePattern|test-name-pattern|project|shard|changed|onlyChanged|only-changed|related|findRelatedTests|dir|grep|filter|cwd|prefix|workspace|lf|last-failed|collect-only|co|list|list-tests|help|version|package|test|lib))(?:=|$)|^-(?:h|V)$/;
+const NARROW = /^(?:-t|-k|-m|-g|-w|-C|-run|--(?:doc|no-run|fixtures|markers|init|clearCache|testNamePattern|test-name-pattern|project|shard|changed|onlyChanged|only-changed|related|findRelatedTests|dir|grep|filter|cwd|prefix|workspace|lf|last-failed|collect-only|co|list|list-tests|help|version|package|test|lib))(?:=|$)|^-(?:h|V)$/;
 const HEREDOC = /<<-?\s*(["']?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\n|$)/g;
 const TOKEN = /\d*[<>]+&?\s*(?:"[^"]*"|'[^']*'|[^\s;&|()]+)|\n|&&|\|\|?|[;&()]|(?:"(?:\\.|[^"])*"|'[^']*'|\\.|[^\s;&|()<>"'\\])+/g;
 const SHORT_MS = 60_000;
@@ -55,7 +55,8 @@ function testRun([program = "", ...rest]: string[]): string[] | undefined {
   const name = program.split("/").at(-1)!;
   if (name === "vitest") return /^(?:list|init|related|bench)$/.test(rest[0] ?? "") ? undefined : /^(?:run|watch|dev)$/.test(rest[0] ?? "") ? rest.slice(1) : rest;
   if (name === "jest" || name === "pytest") return rest;
-  if (/^(?:playwright|dotnet|go|cargo)$/.test(name) || (name === "bun" && rest[0] === "test")) return rest[0] === "test" ? rest.slice(1) : undefined;
+  if (name === "cargo") return rest[0] === "test" ? rest.slice(1).map((word) => (word === "-p" ? "--package" : word)) : undefined;
+  if (/^(?:playwright|dotnet|go)$/.test(name) || (name === "bun" && rest[0] === "test")) return rest[0] === "test" ? rest.slice(1) : undefined;
   if (!RUNNERS.has(name)) return undefined;
   const at = rest.findIndex((word) => /^(?:t|test(?::(?:all|ci|unit|unit:ci|coverage|cov|watch))?)$/.test(word)), before = rest.slice(0, at);
   return at >= 0 && before.every((word) => word === "run" || word === "-s" || word === "--silent" || NARROW.test(word)) ? [...before.filter((word) => word !== "run"), ...rest.slice(at + 1)] : undefined;
