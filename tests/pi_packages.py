@@ -22,7 +22,7 @@ os.environ["PATH"] = path_without_agy()
 JEV_FORK = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
 JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
 JEV_SCOPED = "npm:@lienat/pi-jev-compaction@0.1.3"
-ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.21.0"
+ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.22.0"
 ANCHORLOOP_ENTRY = {"source": ANCHORLOOP_SOURCE, "extensions": ["-pi/ttsr.ts"]}
 
 
