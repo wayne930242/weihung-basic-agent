@@ -215,6 +215,73 @@ class OverlayTests(unittest.TestCase):
             run_script("uninstall.sh", home, "--skip-external", "--overlay", str(overlay), env=env)
             self.assertEqual(json.loads(models.read_text())["providers"], {"ollama": user})
 
+    def test_overlay_model_overrides_keep_the_hosts_own_fields(self):
+        from pi_root import configs
+        from pi_root.context import Context
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = make_overlay(base) / "pi/models.json"
+            ctx = Context(base / "home", {})
+            path = ctx.agent_dir / "models.json"
+            path.parent.mkdir(parents=True)
+            window, capped = {"contextWindow": 1000000}, {"thinkingLevelMap": {"xhigh": None, "max": None}}
+
+            def declare(overrides):
+                source.write_text(json.dumps({"providers": {"bridge": {"modelOverrides": overrides}} if overrides else {}}))
+
+            def install(force=False):
+                ctx.force = force
+                configs.apply_overlay_models(ctx)
+                return json.loads(path.read_text())["providers"]["bridge"]["modelOverrides"]
+
+            def host(overrides):
+                path.write_text(json.dumps({"providers": {"bridge": {"modelOverrides": overrides}}}))
+
+            with mock.patch.object(configs, "overlay_root", return_value=source.parents[1]):
+                host({"opus": window})
+                declare({"opus": capped, "sonnet": capped})
+                merged = {"opus": {**window, **capped}, "sonnet": capped}
+                self.assertEqual(install(), merged)
+                self.assertEqual(install(), merged)
+                # A field the overlay declares still stops the run when it was edited by hand.
+                # So does one deleted by hand.
+                for opus in ({**window, "thinkingLevelMap": {}}, window):
+                    edited = {"opus": opus, "sonnet": capped}
+                    host(edited)
+                    with self.assertRaisesRegex(ValueError, "modelOverrides.opus.thinkingLevelMap"):
+                        install()
+                    self.assertEqual(json.loads(path.read_text())["providers"]["bridge"]["modelOverrides"], edited)
+                self.assertEqual(install(force=True), merged)
+                # Dropping a model, the provider, or the whole install leaves the host's own fields.
+                declare({"opus": capped})
+                self.assertEqual(install(), {"opus": {**window, **capped}})
+                declare({})
+                self.assertEqual(install(), {"opus": window})
+                declare({"opus": capped})
+                install()
+                configs.restore_overlay_models(ctx)
+                self.assertEqual(json.loads(path.read_text())["providers"], {"bridge": {"modelOverrides": {"opus": window}}})
+
+    def test_overlay_models_upgrade_from_a_state_that_recorded_whole_providers(self):
+        from pi_root import configs
+        from pi_root.context import Context
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = make_overlay(base) / "pi/models.json"
+            old = {"modelOverrides": {"sol": {"thinkingLevelMap": {"low": None}}}}
+            new = {"modelOverrides": {"sol": {"thinkingLevelMap": {"low": None, "max": None}}}}
+            before = {"baseUrl": "http://localhost:1/v1", "modelOverrides": {"sol": {"name": "Mine"}}}
+            ctx = Context(base / "home", {"installed_model_providers": {"codex": old}, "previous_model_providers": {"codex": before}})
+            path = ctx.agent_dir / "models.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"providers": {"codex": old}}))
+            source.write_text(json.dumps({"providers": {"codex": new}}))
+            with mock.patch.object(configs, "overlay_root", return_value=source.parents[1]):
+                configs.apply_overlay_models(ctx)
+                self.assertEqual(json.loads(path.read_text())["providers"], {"codex": new})
+                configs.restore_overlay_models(ctx)
+                self.assertEqual(json.loads(path.read_text())["providers"], {"codex": before})
+
     def test_overlay_claude_settings_merge_into_claude_settings_json_and_restore(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
