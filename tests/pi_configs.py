@@ -156,6 +156,28 @@ class DefaultModelTests(unittest.TestCase):
                 self.assertEqual(json.loads(ctx.settings_path.read_text()), {**restored, "other": 1})
 
 
+class EnabledModelsTests(unittest.TestCase):
+    def test_install_adds_missing_routed_models_only_to_an_existing_list(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            ctx = configs.Context(Path(directory), {})
+            ctx.agent_dir.mkdir(parents=True)
+            ctx.settings_path.write_text(json.dumps({"other": 1}))
+            configs.apply_enabled_models(ctx)
+            self.assertEqual(json.loads(ctx.settings_path.read_text()), {"other": 1})
+
+            mine = ["user/model", "claude-bridge/claude-opus-5-6"]
+            ctx.settings_path.write_text(json.dumps({"enabledModels": mine}))
+            for _ in range(2):
+                configs.apply_enabled_models(ctx)
+            enabled = json.loads(ctx.settings_path.read_text())["enabledModels"]
+            self.assertEqual(enabled[:2], mine)
+            self.assertEqual(enabled[2:], [m for m in configs.installed_model_ids(ctx) if m not in mine])
+            self.assertIn("openai-codex/gpt-6.3-astra", enabled)
+            self.assertIn("claude-bridge/claude-sonnet-5-6", enabled)
+            configs.restore_enabled_models(ctx)
+            self.assertEqual(json.loads(ctx.settings_path.read_text())["enabledModels"], mine)
+
+
 class CompactionTests(unittest.TestCase):
     astra = "openai-codex/gpt-6.3-astra"
     opus = "claude-bridge/claude-opus-5-6"
