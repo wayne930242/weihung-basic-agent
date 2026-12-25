@@ -53,7 +53,7 @@ def pi_settings_write(ctx: Context, args: list[str]) -> list[packages.Package]:
 
 class MonitorSwitchTests(unittest.TestCase):
     upstream = "npm:pi-loop-monitor@0.2.8"
-    replacement = "npm:pi-todo-monitor@0.2.0"
+    replacement = "npm:pi-todo-monitor@0.2.1"
     user_package = {"source": "npm:pi-loop-monitor-extra@1.0.0", "extensions": ["mine.ts"]}
 
     def setUp(self) -> None:

@@ -14,7 +14,7 @@ PINNED_GIT = {source.partition("@")[0]: source for source in (BRIDGE_SOURCE, MEM
 THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["!**", "+themes/catppuccin-mocha.json"]}
 # Both monitors register the same tools, so the installer switches their settings entry in one step.
 UPSTREAM_MONITOR = "npm:pi-loop-monitor"
-MONITOR_PACKAGE = "npm:pi-todo-monitor@0.2.0"
+MONITOR_PACKAGE = "npm:pi-todo-monitor@0.2.1"
 # Retire the fork and both npm variants together, including the disabled original.
 RETIRED_COMPACTION = ("git:github.com/wayne930242/pi-jev-compaction", "npm:pi-jev-compaction", "npm:@lienat/pi-jev-compaction")
 # Registry packages this setup installed before and now drops; install removes them from settings.
