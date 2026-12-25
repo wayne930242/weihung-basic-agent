@@ -4,9 +4,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 // 5,717 subagents, at most a handful of uses each), so it starts without them. A role that names its own `tools:` keeps exactly those.
 
 export const UNUSED = new Set([
-  "team_work", "ask_user_question", "show_doc", "codex_generate_image", "codex_list_image_artifacts", "secret_drop", "scoped_check",
+  "team_work", "show_doc", "codex_generate_image", "codex_list_image_artifacts", "secret_drop", "scoped_check",
   "goal_wait", "goal_blocked", "goal_complete", "evals_query", "evals_label", "link_job", "link_request",
-  "memory_write", "memory_forget", "memory_restore", "LoopUpdate",
+  "memory_write", "memory_forget", "memory_restore",
 ]);
 
 /** Skills no more than five of those subagents read; the list of skills is reread the same way. One the task names stays. */
@@ -16,10 +16,11 @@ export const UNREAD_SKILLS = new Set([
   "publishing-pi-extensions", "maintaining-pi-setup", "memory", "team-work", "deploying", "integrating",
 ]);
 
-/** The prompt without the entries of `UNREAD_SKILLS`, but for those `task` names. */
-export function withoutUnread(systemPrompt: string, task: string): string {
-  return systemPrompt.replace(/[ \t]*<skill>\s*<name>([^<]+)<\/name>[^]*?<\/skill>\n?/g, (entry, name: string) =>
-    UNREAD_SKILLS.has(name) && !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(task) ? "" : entry);
+type Entry = { type: string; message?: { role: string; content?: string | readonly { type: string; text?: string }[] } };
+/** The words the session began with, also after a reload or a resume. */
+function firstTask(entries: readonly Entry[]): string | undefined {
+  const content = entries.find((entry) => entry.type === "message" && entry.message?.role === "user")?.message?.content;
+  return typeof content === "string" ? content : content?.map((part) => part.text ?? "").join("\n");
 }
 
 export default function childTools(pi: ExtensionAPI, env: NodeJS.ProcessEnv = process.env, argv: readonly string[] = process.argv): void {
@@ -31,11 +32,12 @@ export default function childTools(pi: ExtensionAPI, env: NodeJS.ProcessEnv = pr
     const kept = active.filter((name) => !UNUSED.has(name));
     if (kept.length !== active.length) pi.setActiveTools(kept);
   });
-  // The first task decides for the whole session: a list that changed between turns would cost the cached conversation.
+  // The first task decides for the whole session, and the options are edited rather than a prompt returned: pi forces a returned prompt whole,
+  // and a prompt that differs between two runs costs the cached conversation.
   let task: string | undefined;
-  pi.on("before_agent_start", (event) => {
-    task ??= event.prompt;
-    const systemPrompt = withoutUnread(event.systemPrompt, task);
-    return systemPrompt === event.systemPrompt ? undefined : { systemPrompt };
+  pi.on("before_agent_start", (event, ctx) => {
+    task ??= firstTask(ctx.sessionManager.getBranch() as readonly Entry[]) ?? event.prompt ?? "";
+    const words = task, options = event.systemPromptOptions;
+    options.skills = options.skills?.filter(({ name }) => !UNREAD_SKILLS.has(name) || new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(words));
   });
 }

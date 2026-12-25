@@ -190,7 +190,7 @@ Straw Boss sets `defer` for the matching session until it can deliver any waitin
   It checks the active model’s [idle threshold](#automatic-compaction) when a session starts, a run settles, or the model changes.
   The idle check acts only when the session is idle, no messages are queued, and the token count exceeds the idle threshold.
 - [last-reply.ts](pi/extensions/last-reply.ts): shows `last reply MM/DD HH:MM` (local time) in the footer when a run settles, so an idle session tells how long ago the agent last answered; a resumed session takes it from the last assistant message.
-- [child-tools.ts](../pi/extensions/child-tools.ts) starts a subagent that ends by itself without the tools subagents never use (ticket work, questions to the user, documents, images, secrets, goals, memory writes), since every request rereads their descriptions.
+- [child-tools.ts](../pi/extensions/child-tools.ts) starts a subagent that ends by itself without the tools subagents never use (ticket work, documents, images, secrets, goals, memory writes), since every request rereads their descriptions.
   A role with its own `tools:` line keeps exactly those tools.
   Its list of skills leaves out the ones subagents do not read, such as deploying or mail, unless its task names one.
 - [suite-guard.ts](../pi/extensions/suite-guard.ts) refuses the first command that runs a whole test suite (Vitest, Jest, pytest, Playwright, `dotnet test`, `bun test`, `go test ./...`, `cargo test`, or a package's `test` script) and says how to name the tests of the change.
