@@ -61,7 +61,7 @@ PACKAGES = [
     "npm:pi-intercom@0.19.0",
     "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
-    "npm:pi-todo-ledger@0.23.1",
+    "npm:pi-todo-ledger@0.24.0",
     THEME_PACKAGE,
     "npm:pi-open-tui@0.5.1",
     QUOTAS_SOURCE,
