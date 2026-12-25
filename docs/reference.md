@@ -34,7 +34,8 @@ Installer options:
   `--with-herdr` restores the default for subsequent installs, starting with this run.
 - `--with-orca` enables Orca guidance in pi and installs [SB Net](#sb-net-for-orca) in local Orca, independently of the Herdr setting.
 - `--models-file PATH` sets and remembers a host model routing file; `--no-models-file` clears it and uses the install profile's shared models.
-- `--force` backs up conflicting targets to `~/.local/state/weihung-agent-root/backups/<timestamp>/` before replacing them. Without it, a conflict stops the install.
+- `--check` names the hand edits an install would stop at, changes nothing, and fails when there is one.
+- `--force` backs up conflicting targets to `~/.local/state/weihung-agent-root/backups/<timestamp>/` before replacing them. Without it, an install that meets a conflict names every hand edit in the way at once and changes nothing.
 
 The installer is idempotent; re-run it after pulling changes.
 `bash scripts/uninstall.sh` (same `--home` and `--skip-external` options) removes this repository's links, packages, generated instructions, and settings, and restores what the install backed up.
@@ -348,6 +349,15 @@ If the remembered file is missing or invalid, fix it, pass a new `--models-file 
 Uninstall restores the previous route settings without reading the override file.
 
 If the home `models` has a hand edit that differs from both the last installed value and the selected source, the install stops.
+To change a model on one machine, change its models file and install, in this order; a home file that already holds the same values is no conflict:
+
+```sh
+cp pi/herdr-agents-models.json ~/.pi/agent/models-of-this-machine.json   # once; edit the copy (unattended profile: herdr-agents-models.unattended.json)
+bash scripts/install.sh --check --models-file ~/.pi/agent/models-of-this-machine.json
+bash scripts/install.sh --models-file ~/.pi/agent/models-of-this-machine.json
+```
+
+Two places are read only while their step runs, so `--check` does not name a hand edit in them: Antigravity's own server list and hook groups, and the `/ttt-*` prompts.
 Move the edit into the source file or rerun with `--force` to replace it.
 After installing changed routes, reload pi.
 Thinking levels are set per dispatch, not in configuration.

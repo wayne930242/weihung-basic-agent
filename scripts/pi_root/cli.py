@@ -4,9 +4,8 @@ import argparse
 import os
 from pathlib import Path
 
-from . import browser, configs, steps, unattended
-from .jsonfile import read_json
-from .paths import MARKER, OVERLAY_VARIABLE, saved_overlay, saved_profile
+from . import browser, steps, unattended
+from .paths import OVERLAY_VARIABLE, saved_overlay, saved_profile
 
 
 def main() -> None:
@@ -15,6 +14,7 @@ def main() -> None:
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--skip-external", action="store_true")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--taken", type=Path, action="append", default=[], help=argparse.SUPPRESS)
     parser.add_argument("--no-overlay", action="store_true", help="install without the overlay the last install recorded")
     parser.add_argument("--profile", choices=unattended.PROFILES, help="install profile; a run without it keeps the recorded one")
     parser.add_argument("--browser", choices=browser.CHOICES, action="append", help="browser for this and later installs (default: ego-lite)")
@@ -71,9 +71,10 @@ def main() -> None:
         os.environ[OVERLAY_VARIABLE] = saved
     try:
         if args.action == "install-preflight":
-            state = read_json(home / MARKER)
-            browser.configure(state, choice, args.keep_playwriter_cli)
-            configs.load_models(state, args.models_file, args.no_models_file, args.profile)
+            ctx = steps.context(home, args.skip_external, args.force, args.profile, browser_choice=choice,
+                                keep_playwriter_cli=args.keep_playwriter_cli, models_file=args.models_file, no_models_file=args.no_models_file)
+            if not args.force:
+                steps.preflight(ctx, args.taken)
         elif args.action == "install":
             steps.install(home, args.skip_external, args.force, args.profile, browser_choice=choice,
                           keep_playwriter_cli=args.keep_playwriter_cli, claude_rules=args.claude_rules, with_orca=args.with_orca,

@@ -5,17 +5,22 @@ import json
 import os
 import shlex
 import shutil
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
-from . import external
-from .context import State
+from . import external, unattended
+from .context import Context, State
 from .jsonfile import write_json
 from .paths import MARKER, PI_SKILLS_CLONE, PI_SKILLS_GIT, STATECHART_PIN_VARIABLE, STATECHART_ROOT, TTT_PREFIX
 from .pins import STATECHART, TEAM_TOON_TACK
 
 PI_SKILLS_LINK = Path(".pi/agent/skills/pi-skills")
 STATECHART_LINK = Path(".agents/skills/statechart")
+TTT_SKILL = Path(".pi/agent/skills/managing-linear-tasks")
+TTT_CLI = Path(".local/bin/ttt")
+JANITOR = Path(".local/bin/ledger-janitor")
+JANITOR_SOURCE = Path(__file__).resolve().parents[1] / "ledger-janitor.py"
 
 # The statechart skill's own runner finds TLC through mise unless TLA2TOOLS (a tla2tools.jar) and JAVA (Java 11 or later) are set.
 # This wrapper replaces the skill's scripts/statechart in the installed folder: it sets both and runs the upstream script.
@@ -48,6 +53,26 @@ exec %(entry)s "$@"
 """
 
 
+def held(destination: Path) -> str | None:
+    """What stands there: a link's target, a file's hash, nothing for a folder."""
+    if destination.is_symlink():
+        return destination.readlink().as_posix()
+    return hashlib.sha256(destination.read_bytes()).hexdigest() if destination.is_file() else None
+
+
+def link_conflicts(ctx: Context) -> Iterator[str]:
+    """The links install makes whose place somebody else took. The prompts of ttt are known only once it is fetched."""
+    prefix = ctx.home / TTT_PREFIX / "node_modules"
+    links = {TTT_SKILL: prefix / "team-toon-tack/skills/managing-linear-tasks", TTT_CLI: prefix / ".bin/ttt"}
+    if not unattended.is_unattended(ctx.profile):
+        links |= {JANITOR: JANITOR_SOURCE, PI_SKILLS_LINK: ctx.home / PI_SKILLS_CLONE, STATECHART_LINK: ctx.home / STATECHART_ROOT / "skill"}
+    records = ctx.state.get("ported_resources", {})
+    for link, source in ({} if ctx.skip_external else links).items():
+        destination, record = ctx.home / link, records.get(str(link))
+        if (destination.exists() or destination.is_symlink()) and held(destination) != (record.get("installed") if record else str(source)):
+            yield f"{destination} exists; use --force to back it up"
+
+
 def managed_resource(home: Path, state: State, destination: Path, source: Path | bytes, force: bool = False, link: bool = False) -> None:
     """Install a file or link while retaining a user-owned predecessor; a link takes a path, a file its bytes."""
     wanted = str(source) if isinstance(source, Path) else hashlib.sha256(source).hexdigest()
@@ -55,8 +80,7 @@ def managed_resource(home: Path, state: State, destination: Path, source: Path |
     records = state.setdefault("ported_resources", {})
     record = records.get(key)
     if destination.exists() or destination.is_symlink():
-        current = (destination.readlink().as_posix() if destination.is_symlink() else
-                   hashlib.sha256(destination.read_bytes()).hexdigest() if destination.is_file() else None)
+        current = held(destination)
         if record and current == record.get("installed"):
             destination.unlink()
         elif not record and current == wanted and (destination.is_symlink() if link else destination.is_file()):
@@ -81,8 +105,7 @@ def managed_resource(home: Path, state: State, destination: Path, source: Path |
 
 
 def install_ledger_janitor(home: Path, state: State, force: bool) -> None:
-    source = Path(__file__).resolve().parents[1] / "ledger-janitor.py"
-    managed_resource(home, state, home / ".local/bin/ledger-janitor", source, force, link=True)
+    managed_resource(home, state, home / JANITOR, JANITOR_SOURCE, force, link=True)
 
 
 def install_ported_resources(home: Path, state: State, force: bool) -> None:
@@ -102,7 +125,7 @@ def install_ttt(home: Path, state: State, force: bool) -> None:
     state["ttt_prefix"] = str(prefix)
     write_json(home / MARKER, state)
 
-    managed_resource(home, state, agent_dir / "skills/managing-linear-tasks", ttt_root / "skills/managing-linear-tasks", force, link=True)
+    managed_resource(home, state, home / TTT_SKILL, ttt_root / "skills/managing-linear-tasks", force, link=True)
     for command in sorted((ttt_root / "commands").glob("ttt-*.md")):
         action = ("Create the resulting project skill under `.agents/skills/` for Pi."
                   if command.stem == "ttt-write-work-on-skill" else
@@ -116,7 +139,7 @@ def install_ttt(home: Path, state: State, force: bool) -> None:
     cli = prefix / "node_modules/.bin/ttt"
     if not cli.exists():
         raise ValueError(f"team-toon-tack CLI is missing: {cli}")
-    managed_resource(home, state, home / ".local/bin/ttt", cli, force, link=True)
+    managed_resource(home, state, home / TTT_CLI, cli, force, link=True)
 
 
 def install_pi_skills(home: Path, state: State, force: bool) -> None:

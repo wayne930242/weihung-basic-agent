@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
 
@@ -196,20 +197,26 @@ def host_models(models: dict) -> dict:
     return written
 
 
+def herdr_model_conflicts(ctx: Context) -> Iterator[str]:
+    """Hand edits install would lose; so do the `*_conflicts` of the other steps. They write nothing, so a preflight can list them all."""
+    source = ctx.model_source
+    current = read_json(ctx.herdr_config_path).get("models")
+    if source and current not in (None, host_models(source.models), ctx.state.get("installed_herdr_models")):
+        yield (f"{ctx.herdr_config_path} `models` differs from {source.path}; move the change into the source file, or into a "
+               "models file of this machine (--models-file PATH), or rerun with --force to replace it")
+
+
 def apply_herdr_models(ctx: Context) -> None:
     """Write the host override or profile's shared models; a hand edit since the last install stops the run."""
     source = ctx.model_source
     if source is None:
         raise ValueError("missing validated model source")
+    ctx.refuse(herdr_model_conflicts(ctx))
     retire_model_profile(ctx)
     state = ctx.state
     config = read_json(ctx.herdr_config_path)
     desired = host_models(source.models)
     current = config.get("models")
-    edited = current not in (None, desired, state.get("installed_herdr_models"))
-    if edited and not ctx.force:
-        raise ValueError(f"{ctx.herdr_config_path} `models` differs from {source.path}; move the change into the "
-                         "source file, or rerun with --force to replace it")
     state.setdefault("previous_herdr_models", deepcopy(current))
     config["models"] = desired
     write_json(ctx.herdr_config_path, config)
@@ -233,8 +240,19 @@ def overlay_model_providers() -> dict:
     return read_json(root / "pi/models.json").get("providers", {}) if root else {}
 
 
+def overlay_model_conflicts(ctx: Context) -> Iterator[str]:
+    path = ctx.agent_dir / "models.json"
+    providers = read_json(path).get("providers", {})
+    installed = ctx.state.get("installed_model_providers", {})
+    for name, value in overlay_model_providers().items():
+        if providers.get(name) not in (None, value, installed.get(name)):
+            yield (f"{path} provider `{name}` differs from the overlay's pi/models.json; move the change into "
+                   "the overlay, or rerun with --force to replace it")
+
+
 def apply_overlay_models(ctx: Context) -> None:
     """Merge the overlay's model providers into ~/.pi/agent/models.json; a provider edited by hand stops the run."""
+    ctx.refuse(overlay_model_conflicts(ctx))
     state = ctx.state
     path = ctx.agent_dir / "models.json"
     config = read_json(path)
@@ -243,12 +261,8 @@ def apply_overlay_models(ctx: Context) -> None:
     previous = state.setdefault("previous_model_providers", {})
     desired = overlay_model_providers()
     for name, value in desired.items():
-        current = providers.get(name)
-        if current not in (None, value, installed.get(name)) and not ctx.force:
-            raise ValueError(f"{path} provider `{name}` differs from the overlay's pi/models.json; move the change into "
-                             "the overlay, or rerun with --force to replace it")
         if name not in installed:
-            previous.setdefault(name, deepcopy(current))
+            previous.setdefault(name, deepcopy(providers.get(name)))
         providers[name] = deepcopy(value)
     # A provider the overlay dropped goes back to what it replaced, while it still holds what install wrote.
     for name in set(installed) - set(desired):
@@ -286,6 +300,15 @@ def overlay_servers() -> dict:
     return servers
 
 
+def overlay_server_conflicts(ctx: Context) -> Iterator[str]:
+    path = mcp_config_path(ctx.agent_dir)
+    servers = read_json(path).get("mcpServers", {})
+    installed = ctx.state.get("installed_overlay_servers", {})
+    for name, entry in overlay_servers().items():
+        if servers.get(name) not in (None, entry, installed.get(name)):
+            yield f"{path} server `{name}` differs from overlay pi/mcp.json; rerun with --force to replace it"
+
+
 def merge_overlay_servers(ctx: Context, desired: dict) -> None:
     path = mcp_config_path(ctx.agent_dir)
     config = read_json(path)
@@ -293,10 +316,7 @@ def merge_overlay_servers(ctx: Context, desired: dict) -> None:
     previous = ctx.state.setdefault("previous_overlay_servers", {})
     installed = ctx.state.get("installed_overlay_servers", {})
     for name, entry in desired.items():
-        current = servers.get(name)
-        if current not in (None, entry, installed.get(name)) and not ctx.force:
-            raise ValueError(f"{path} server `{name}` differs from overlay pi/mcp.json; rerun with --force to replace it")
-        previous.setdefault(name, current)
+        previous.setdefault(name, servers.get(name))
         servers[name] = entry
     for name in installed.keys() - desired.keys():
         restore_value(servers, name, installed[name], previous.pop(name, None))
@@ -309,6 +329,7 @@ def merge_overlay_servers(ctx: Context, desired: dict) -> None:
 
 
 def apply_overlay_servers(ctx: Context) -> None:
+    ctx.refuse(overlay_server_conflicts(ctx))
     merge_overlay_servers(ctx, overlay_servers())
 
 
@@ -382,8 +403,20 @@ def _drop_empty_parent(settings: dict, entry: str) -> None:
         settings.pop(parent)
 
 
+def overlay_claude_conflicts(ctx: Context) -> Iterator[str]:
+    path = ctx.home / ".claude/settings.json"
+    settings = read_json(path)
+    installed = ctx.state.get("installed_claude_settings", {})
+    for entry, value in overlay_claude_settings().items():
+        container, key = _claude_slot(settings, entry, create=False)
+        if container is not None and container.get(key) not in (None, value, installed.get(entry)):
+            yield (f"{path} `{entry}` differs from the overlay's claude/settings.json; move the change into "
+                   "the overlay, or rerun with --force to replace it")
+
+
 def apply_overlay_claude_settings(ctx: Context) -> None:
     """Merge the overlay's Claude Code settings into ~/.claude/settings.json; an entry edited by hand stops the run."""
+    ctx.refuse(overlay_claude_conflicts(ctx))
     state = ctx.state
     path = ctx.home / ".claude/settings.json"
     desired = overlay_claude_settings()
@@ -396,12 +429,8 @@ def apply_overlay_claude_settings(ctx: Context) -> None:
         container, key = _claude_slot(settings, entry, create=True)
         if container is None:
             raise ValueError(f"{path} `{entry.split('.', 1)[0]}` is not an object")
-        current = container.get(key)
-        if current not in (None, value, installed.get(entry)) and not ctx.force:
-            raise ValueError(f"{path} `{entry}` differs from the overlay's claude/settings.json; move the change into "
-                             "the overlay, or rerun with --force to replace it")
         if entry not in installed:
-            previous.setdefault(entry, deepcopy(current))
+            previous.setdefault(entry, deepcopy(container.get(key)))
         container[key] = deepcopy(value)
     # An entry the overlay dropped goes back to what it replaced, while it still holds what install wrote.
     for entry in set(installed) - set(desired):
@@ -673,7 +702,20 @@ def _restore_reserve(overrides: dict, key: str, reserve: int, prior: dict | None
         del overrides[key]
 
 
+def compaction_conflicts(ctx: Context) -> Iterator[str]:
+    compaction = read_json(ctx.settings_path).get("compaction")
+    overrides = compaction.get("modelOverrides") if isinstance(compaction, dict) else None
+    if not isinstance(overrides, dict):
+        return
+    installed = _installed_reserves(ctx.state, overrides)
+    for key, rule in COMPACTION_OVERRIDES.items():
+        entry = overrides.get(key)
+        if isinstance(entry, dict) and entry.get("reserveTokens") not in (None, rule["reserveTokens"], installed.get(key)):
+            yield f"{ctx.settings_path} {key} reserveTokens differs from pi/compaction.json; rerun with --force to replace it"
+
+
 def apply_compaction(ctx: Context) -> None:
+    ctx.refuse(compaction_conflicts(ctx))
     state = ctx.state
     settings = read_json(ctx.settings_path)
     state.setdefault("previous_compaction_present", "compaction" in settings)
@@ -693,9 +735,6 @@ def apply_compaction(ctx: Context) -> None:
         entry = overrides.setdefault(key, {})
         if not isinstance(entry, dict):
             raise ValueError(f"{ctx.settings_path} compaction.modelOverrides[{key}] must be an object")
-        if entry.get("reserveTokens") not in (None, rule["reserveTokens"], installed.get(key)) and not ctx.force:
-            raise ValueError(f"{ctx.settings_path} {key} reserveTokens differs from pi/compaction.json; "
-                             "rerun with --force to replace it")
         entry.update(rule)
     write_json(ctx.settings_path, settings)
     state["previous_compaction_overrides"] = originals

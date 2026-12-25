@@ -2,6 +2,7 @@
 
 import hashlib
 import shutil
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
@@ -34,15 +35,24 @@ def path(home: Path) -> Path:
     return home / ".pi/agent/AGENTS.md"
 
 
+def user_owned(ctx: Context) -> bool:
+    """Whether the file there is not what the last install wrote."""
+    target = path(ctx.home)
+    return target.exists() and (ctx.first_install or hashlib.sha256(target.read_bytes()).hexdigest() != ctx.state.get("instructions_hash"))
+
+
+def conflicts(ctx: Context) -> Iterator[str]:
+    if user_owned(ctx):
+        yield f"{path(ctx.home)} exists and is not what the last install wrote; use --force to back it up"
+
+
 def apply(ctx: Context) -> None:
     """Write the generated file, backing up a user-owned one only with --force."""
+    ctx.refuse(conflicts(ctx))
     state = ctx.state
     target = path(ctx.home)
     content = instructions(ctx.profile, browser_choice=browser.selected(state), with_orca=ctx.with_orca)
-    current_hash = hashlib.sha256(target.read_bytes()).hexdigest() if target.exists() else None
-    if current_hash and (ctx.first_install or current_hash != state.get("instructions_hash")):
-        if not ctx.force:
-            raise ValueError(f"{target} exists; use --force to back it up")
+    if user_owned(ctx):
         backup = ctx.home / ".local/state/weihung-agent-root/backups" / datetime.now().astimezone().strftime("%Y%m%d-%H%M%S") / ".pi/agent/AGENTS.md"
         backup.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(target, backup)

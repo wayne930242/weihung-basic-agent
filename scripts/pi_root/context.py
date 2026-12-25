@@ -1,5 +1,6 @@
 """What every install and uninstall step works on."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,11 @@ class Context:
     def herdr_config_path(self) -> Path:
         # pi-straw-boss's subagent host reads its models, status, and panes here, the file pi-herdr-agents read before it.
         return self.agent_dir / "herdr-agents/config.json"
+
+    def refuse(self, conflicts: Iterable[str]) -> None:
+        """Stop at the first hand edit a step would lose, unless --force replaces it."""
+        if not self.force and (first := next(iter(conflicts), None)):
+            raise ValueError(first)
 
     def save(self) -> None:
         """Record progress, so a run that fails later still restores what this one changed."""

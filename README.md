@@ -34,7 +34,8 @@ Run `/login` for the providers you use.
   The next install without the flag hides those skills and removes the guidance, leaving SB Net in place.
   If Orca requests approval, review the permissions before running the printed command to finish the Orca step.
 - `--models-file PATH` sets this host's [model routing](docs/reference.md#models) and remembers the file for later installs; `--no-models-file` returns to the profile's shared routing.
-- `--force` backs up conflicting targets to `~/.local/state/weihung-agent-root/backups/<timestamp>/` before replacing them; without it a conflict stops the install.
+- `--check` names the hand edits an install would stop at, changes nothing, and fails when there is one.
+- `--force` backs up conflicting targets to `~/.local/state/weihung-agent-root/backups/<timestamp>/` before replacing them; without it an install that meets a conflict names every hand edit in the way at once and changes nothing.
 - `bash scripts/uninstall.sh` removes what Basic added, including Herdr components from earlier installs, and restores what it backed up.
   Orca keeps SB Net and its approvals.
 

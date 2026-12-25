@@ -18,13 +18,14 @@ CLAUDE_RULES_ARG=""
 PREFLIGHT_ARGS=()
 TARGET_HOME="${HOME}"
 FORCE=0
+CHECK=0
 SKIP_EXTERNAL=0
 WITH_ORCA=0
 BACKUP_ROOT=""
 
 usage() {
   cat <<'EOF'
-Usage: bash scripts/install.sh [--home PATH] [--force] [--skip-external] [--overlay PATH | --no-overlay] [--profile default|unattended]
+Usage: bash scripts/install.sh [--home PATH] [--check | --force] [--skip-external] [--overlay PATH | --no-overlay] [--profile default|unattended]
                                [--browser ego-lite|playwriter] [--keep-playwriter-cli | --release-playwriter-cli]
                                [--with-herdr | --no-herdr] [--with-orca]
                                [--claude-rules | --no-claude-rules]
@@ -85,7 +86,10 @@ when an earlier install added it; the choice is saved, so a bare run keeps it. -
 with a host JSON file. Later installs re-read the recorded file;
 --no-models-file clears the override and restores the profile's shared routing.
 
-Defaults to failing on conflicts. Pass --force to back up conflicting targets
+--check names every hand edit an install would stop at, changes nothing, and
+fails when there is one.
+
+Defaults to failing on conflicts, all named at once before anything changes. Pass --force to back up conflicting targets
 before replacing them.
 EOF
 }
@@ -146,6 +150,15 @@ install_link() {
 
   ln -s "$src" "$dest"
   log "Linked $dest -> $src"
+}
+
+# Adds a place install links into to the preflight's list when something of the user's stands there.
+note_taken() {
+  local src="$1"
+  local dest="$2"
+
+  if [[ -L "$dest" ]] && { [[ "$(readlink "$dest")" == "$src" ]] || is_managed_target "$(readlink "$dest")"; }; then return 0; fi
+  if [[ -e "$dest" || -L "$dest" ]]; then check_args+=("--taken=$dest"); fi
 }
 
 is_in_list() {
@@ -235,6 +248,10 @@ while [[ $# -gt 0 ]]; do
       TARGET_HOME="$2"
       shift 2
       ;;
+    --check)
+      CHECK=1
+      shift
+      ;;
     --force)
       FORCE=1
       shift
@@ -317,11 +334,6 @@ if [[ -n "$OVERLAY_ROOT" ]]; then
   export WEIHUNG_OVERLAY="$OVERLAY_ROOT"
 fi
 
-# Validate the options and selected models before changing links or installing external tools.
-"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" install-preflight --home "$TARGET_HOME" ${PROFILE:+--profile "$PROFILE"} ${PREFLIGHT_ARGS[@]+"${PREFLIGHT_ARGS[@]}"}
-
-mkdir -p "$TARGET_HOME/.agents/skills"
-
 dropped_skills=()
 while IFS= read -r skill_name; do
   [[ -z "$skill_name" ]] || dropped_skills+=("$skill_name")
@@ -374,6 +386,29 @@ for role_root in "${role_roots[@]}"; do
   done
 done
 flow_dest="$TARGET_HOME/.pi/agent/flows"
+role_dest="$TARGET_HOME/.pi/agent/agents"
+
+# Validate the options and the selected models, and name every hand edit in the way, before anything changes.
+check_args=(--home "$TARGET_HOME")
+if [[ "$NO_OVERLAY" -eq 1 ]]; then check_args+=(--no-overlay); fi
+if [[ "$SKIP_EXTERNAL" -eq 1 ]]; then check_args+=(--skip-external); fi
+if [[ "$FORCE" -eq 1 && "$CHECK" -eq 0 ]]; then check_args+=(--force); fi
+if [[ -n "$PROFILE" ]]; then check_args+=(--profile "$PROFILE"); fi
+for source in ${flow_sources[@]+"${flow_sources[@]}"}; do note_taken "$source" "$flow_dest/${source##*/}"; done
+for source in ${role_sources[@]+"${role_sources[@]}"}; do note_taken "$source" "$role_dest/${source##*/}"; done
+for index in "${!root_skills[@]}"; do
+  dest="$TARGET_HOME/.agents/skills/${root_skills[$index]}"
+  # A folder there is a stale copy, which retire_skill_copies backs up without asking.
+  if [[ -L "$dest" ]]; then note_taken "${skill_sources[$index]}" "$dest"; fi
+done
+note_taken "$RULES_DIR" "$TARGET_HOME/.pi/agent/rules"
+"$PYTHON" "$REPO_ROOT/scripts/pi-target.py" install-preflight "${check_args[@]}" ${PREFLIGHT_ARGS[@]+"${PREFLIGHT_ARGS[@]}"}
+if [[ "$CHECK" -eq 1 ]]; then
+  log "No conflicts: an install would replace no hand edit."
+  exit 0
+fi
+
+mkdir -p "$TARGET_HOME/.agents/skills"
 prune_managed_entries "$flow_dest" ${flow_names[@]+"${flow_names[@]}"}
 for source in ${flow_sources[@]+"${flow_sources[@]}"}; do
   install_link "$source" "$flow_dest/${source##*/}"
@@ -396,7 +431,6 @@ if [[ -L "$TARGET_HOME/.pi/agent/agents" && "$retired_agents" == */agents ]] \
 fi
 
 # Subagent roles beside the ones pi-straw-boss ships. The trailing slash lets the prune follow a user's own agents link.
-role_dest="$TARGET_HOME/.pi/agent/agents"
 prune_managed_entries "$role_dest/" ${role_names[@]+"${role_names[@]}"}
 for source in ${role_sources[@]+"${role_sources[@]}"}; do
   install_link "$source" "$role_dest/${source##*/}"
