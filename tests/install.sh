@@ -100,7 +100,7 @@ from pathlib import Path
 install = sys.argv[1]
 sys.path.insert(0, str(Path(install).resolve().parent))
 from pi_root.configs import COMPACTION_OVERRIDES
-from pi_root.pins import BRIDGE_SOURCE, CLAUDE_RULES_SOURCE, PACKAGES
+from pi_root.pins import BRIDGE_SOURCE, CLAUDE_RULES_SOURCE, MEMORY_SOURCE, PACKAGES
 sys.path.insert(0, str(Path(install).resolve().parents[1] / "tests"))
 from support.pi import expected_host_models
 
@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory() as directory:
     robot_hand, = [pin for pin in PACKAGES if isinstance(pin, str) and pin.startswith("npm:pi-robot-hand@")]
     assert robot_hand in sources and not any("pi-secret-drop" in source for source in sources), sources
     assert not any("pi-phoenix-otel" in source for source in sources), sources
-    assert "npm:@pify/memory@0.14.1" in sources, sources
+    assert MEMORY_SOURCE in sources and not any(s.startswith("npm:@pify/memory") for s in sources), sources
     assert [s for s in sources if s.split("@", 1)[0] in {"npm:pi-loop-monitor", "npm:pi-todo-monitor"}] == ["npm:pi-todo-monitor@0.2.0"], sources
     assert "npm:@narumitw/pi-goal@0.58.4" in sources, sources
     assert {"source": CLAUDE_RULES_SOURCE, "extensions": ["!**", "+extensions/claude-rules.ts"]} in settings["packages"], settings
@@ -304,7 +304,8 @@ with tempfile.TemporaryDirectory() as directory:
     assert installed_bridge == {"startupNoticeShown": "2026-09-25", "provider": {"reportApiCost": True, "systemPromptPreset": False}}, installed_bridge
     repo_models = json.loads((Path(install).resolve().parents[1] / "pi/herdr-agents-models.json").read_text())
     assert json.loads(config.read_text())["models"] == expected_host_models(repo_models), "--force replaces the user's herdr-agents models"
-    assert json.loads((agent / "settings.json").read_text())["enabledModels"] == ["user/model"], "pi's model settings are the user's"
+    enabled = json.loads((agent / "settings.json").read_text())["enabledModels"]
+    assert enabled[0] == "user/model" and "claude-bridge/claude-opus-5-6" in enabled, enabled  # the user's stay, the routed ones are added
     installed_compaction = json.loads((agent / "settings.json").read_text())["compaction"]
     assert installed_compaction == {"keepRecentTokens": 30000, "modelOverrides": {
         "user/big": {"reserveTokens": 1}, **COMPACTION_OVERRIDES}}, installed_compaction

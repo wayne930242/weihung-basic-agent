@@ -1,10 +1,12 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
 BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@183fc445eb502a4799795a5d7821c13251104b57"
+# @pify/memory 0.14.1 without the daily logs at session start, and with a list of the sections a capped file leaves out.
+MEMORY_SOURCE = "git:github.com/wayne930242/memory@22b4c98317b937a901a1c5c89df1a3d8995c007e"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
 CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.5"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
-PINNED_GIT = {BRIDGE_SOURCE.partition("@")[0]: BRIDGE_SOURCE}
+PINNED_GIT = {source.partition("@")[0]: source for source in (BRIDGE_SOURCE, MEMORY_SOURCE)}
 # Versioned specs keep every machine on the same release; `pi update` skips them, so bump them here.
 # A filter that loads one file starts with `!**`: `pi config` rewrites the `+` pattern it switches, and without the exclusion
 # the package's other files would load.
@@ -29,6 +31,8 @@ RETIRED_SOURCES = ("git:github.com/wayne930242/pi-antigravity", "npm:pi-antigrav
                    "git:github.com/wayne930242/straw-boss", "npm:pi-ask-user",
                    *RETIRED_COMPACTION,
                    "git:github.com/wayne930242/pi-quotas",
+                   # Our fork registers the same memory tools.
+                   "npm:@pify/memory",
                    # It kept a full gzip copy of the session on every checkpoint with no retention: 192 GB in a month.
                    "npm:@moyai/pi-session-hoarder",
                    # aaaav before 1.0 was installed from git; a machine whose state never recorded that install still sheds it.
@@ -57,7 +61,7 @@ PACKAGES = [
     "npm:pi-intercom@0.19.0",
     "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
-    "npm:pi-todo-ledger@0.23.1",
+    "npm:pi-todo-ledger@0.25.0",
     THEME_PACKAGE,
     "npm:pi-open-tui@0.5.1",
     QUOTAS_SOURCE,
@@ -74,8 +78,8 @@ PACKAGES = [
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json.
-    "npm:pi-straw-boss@0.188.1",
-    "npm:@pify/memory@0.14.1",
+    "npm:pi-straw-boss@0.188.3",
+    MEMORY_SOURCE,
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
@@ -107,7 +111,7 @@ PLAYWRITER = "playwriter@0.17.0"
 AGENT_DESKTOP = "agent-desktop@1.4.1"
 # team-toon-tack: the ttt CLI, the managing-linear-tasks skill and the /ttt-* prompts (resources.py). Pinned like every other
 # package, since an unattended computer runs it in the account that holds a person's Linear key.
-TEAM_TOON_TACK = "team-toon-tack@4.2.2"
+TEAM_TOON_TACK = "team-toon-tack@4.2.3"
 # The statechart skill (MIT, Lauren Tan's pstack in cursor/plugins) and the TLC jar it runs, both fetched at a fixed
 # revision or checksum (scripts/pi_root/resources.py). The skill's own runner would install Java and the jar through mise;
 # the installer fetches the jar itself and the installed wrapper points the runner at it, so mise is not needed.
@@ -136,4 +140,4 @@ UNATTENDED_DROPS = (
 # agent-desktop needs a desktop session, which the box's agents never drive.
 UNATTENDED_DROPPED_SKILLS = ("agent-desktop", "going-to-sleep", "recording-with-obs", "statechart")
 # anchorloop, the workflow skills and extensions; PI_ANCHORLOOP_ROOT swaps in a checkout for testing.
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.21.0"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.22.0"
