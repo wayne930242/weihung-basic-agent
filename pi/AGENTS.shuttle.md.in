@@ -2,9 +2,8 @@
 
 Use Shuttle Browser, the `shuttle` MCP server, for browser work, including UI tests.
 The user installs and starts it on this host; report missing setup instead of switching browsers or changing permissions.
-When 127.0.0.1:9222 is taken, Shuttle listens elsewhere, on `[::1]` or another port, so an answer at the configured URL does not show that Shuttle gave it.
-Before the first call of a session, have the user confirm in Shuttle (`chrome://agents`) the address and port it serves, and compare them with the `shuttle` server's URL.
-On a mismatch or doubt, stop: the user puts Shuttle's URL in `~/.config/mcp/mcp.json`, reruns the installer and restarts pi.
+Before the first task, call `list-agents`: a list of agents shows that Shuttle answers.
+If it fails, stop and report it. Another program may hold 127.0.0.1:9222; Shuttle then listens on `[::1]` or another port, and the user has to free the port or correct the `shuttle` server's URL.
 
 - Call its tools through the `mcp` gateway.
 - Keep one agent identity per site or account: find it with `list-agents`, or `create-agent` once.

@@ -98,8 +98,9 @@ Before relying on it:
 
 - Shuttle is an early-stage project and does not update itself.
 - Its port has no authentication: any process on the machine can drive the browser with the agents' logins.
-- When 127.0.0.1:9222 is taken, Shuttle listens elsewhere, on `[::1]` at the same port or on another port, and something else answers the configured URL.
-  Before use, check in Shuttle (`chrome://agents`) the address and port it serves. If they differ, define `shuttle` with that URL in `~/.config/mcp/mcp.json`, rerun the installer and restart pi.
+- When 127.0.0.1:9222 is taken, Shuttle listens elsewhere, on `[::1]` at the same port or on another port, and `list-agents` fails.
+  Free the port and restart Shuttle, or use the address it prints at startup (`DevTools listening on`): define `shuttle` with that URL in `~/.config/mcp/mcp.json`, rerun the installer and restart pi.
+  If you already have a `shuttle` entry of your own, change the URL there instead.
 
 [ego-setup]: https://egolite.ai/document/en/docs/custom-agent-harness
 [ego-skill]: https://github.com/citrolabs/ego-lite/blob/2240a0a7920fd185bbd79394d5c7a804c9892349/skills/ego-browser/SKILL.md
