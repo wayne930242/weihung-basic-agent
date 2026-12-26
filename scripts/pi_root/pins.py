@@ -1,6 +1,6 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
-BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@183fc445eb502a4799795a5d7821c13251104b57"
+BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@6e25f125f74a94091b5b360df0ace643f82a6442"
 # @pify/memory 0.14.1 without the daily logs at session start, and with a list of the sections a capped file leaves out.
 MEMORY_SOURCE = "git:github.com/wayne930242/memory@22b4c98317b937a901a1c5c89df1a3d8995c007e"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
