@@ -92,7 +92,7 @@ Basic never replaces a `shuttle` entry of yours, with `--force` either.
 When `mcp-adapter.json`, `~/.config/mcp/mcp.json`, `~/.agents/mcp.json`, `~/.agents/mcp/mcp.json` or `~/.pi/agent/mcp.json` already defines `shuttle`, Basic registers nothing.
 An overlay's `pi/mcp.json` entry takes the place of Basic's and follows the overlay's rules, where `--force` replaces an entry of yours and dropping the overlay gives it back.
 Switching to another browser or uninstalling removes Basic's entry.
-In `mcp-adapter.json`, `shuttle` under `mcp-servers`, or an `mcpServers` that is not an object, stops the install until you fix it.
+With `--browser shuttle`, a `mcp-adapter.json` that names `shuttle` under `mcp-servers`, or whose `mcpServers` is not an object, stops the install until you fix it.
 
 Before relying on it:
 
