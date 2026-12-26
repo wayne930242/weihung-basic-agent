@@ -244,12 +244,12 @@ To disable refreshes, set `keepWarm` to `false` in [pi/compaction.json](../pi/co
 | Session | Start | Default summary models, in order | Requested output limit per call | Timeout per model |
 |---|---:|---|---|---:|
 | Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 tokens | 90 seconds |
-| The 1M Claude models above | Above 300,000 when idle, at 320,000 during a run | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 6 minutes |
+| The 1M Claude models above | Above 300,000 when idle, at 360,000 during a run | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 6 minutes |
 
 Claude sessions use pi’s standard summary or update prompt and the session’s thinking level.
 While the draft is in progress, the session can answer new messages.
 Pi applies a valid draft when the session is idle with no messages pending or when the running session crosses 400,000 tokens, whichever comes first.
-If a draft started by the idle check fails or times out, a later turn at or above 320,000 tokens can still start one working draft.
+If a draft started by the idle check fails or times out, a later turn at or above 360,000 tokens can still start one working draft.
 Pi does not retry at each idle check or start a foreground summary below the native threshold.
 Above 400,000 tokens, pi runs ordinary compaction if no usable draft is ready.
 

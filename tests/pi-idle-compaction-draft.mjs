@@ -28,11 +28,11 @@ async function idleSession(t, { id = opus, config, before, working = false } = {
     const failure = await release.promise;
     return failure ? reply("partial", { stopReason: "error", errorMessage: "failed" }) : reply("background");
   }]);
-  await session.prompt("decision " + "past".repeat(working ? 300_000 : 276_000));
+  await session.prompt("decision " + "past".repeat(working ? 340_000 : 276_000));
   await session.prompt("retain " + "tail".repeat(32_000));
   await setImmediate();
   const tokens = session.getContextUsage().tokens;
-  assert.ok(working ? tokens >= 320_000 && tokens < 400_000 : tokens > 300_000 && tokens < 320_000, String(tokens));
+  assert.ok(working ? tokens >= 360_000 && tokens < 400_000 : tokens > 300_000 && tokens < 360_000, String(tokens));
   assert.equal(drafts.length, Number(working));
   const finish = async failure => { release.resolve(failure); await setImmediate(); };
   return { ...host, attempts, drafts, finish };
@@ -165,9 +165,9 @@ for (const failure of ["error", "timeout"]) {
       assert.equal(faux.state.callCount, 3);
       const failed = reply("partial", { stopReason: "error", errorMessage: "overloaded" });
       faux.setResponses([reply("work"), succeeds ? reply("working draft") : failed]);
-      await session.prompt("work " + "data".repeat(15_000));
+      await session.prompt("work " + "data".repeat(54_000));
       await setImmediate();
-      assert.ok(session.getContextUsage().tokens > 320_000);
+      assert.ok(session.getContextUsage().tokens > 360_000);
       assert.equal(faux.state.callCount, 5, "working turn starts the second attempt without an idle tick");
       await tick(t);
       if (succeeds) {
@@ -193,7 +193,7 @@ for (const failure of ["error", "timeout"]) {
   }
 }
 
-test("Claude: a failed idle draft after reload above 320K leaves one working attempt", async t => {
+test("Claude: a failed idle draft after reload above 360K leaves one working attempt", async t => {
   const { session, faux, reply, finish, attempts } = await idleSession(t, { working: true });
   await session.reload();
   await finish();

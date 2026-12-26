@@ -47,7 +47,7 @@ The installer never overwrites a file you own silently, and it is idempotent: re
 - **Rules** in `rules/`: conventions for Git, deployment, dependencies, architecture, UI, Go, Python, shell, TypeScript, and Markdown, plus stream rules that basic's TTSR extension uses to block known command mistakes.
 - **Model routing** for the subagent roles pi-straw-boss ships and hosts in `pi/herdr-agents-models.json` (and `pi/herdr-agents-models.unattended.json` for the unattended profile).
 - **Extensions** in `pi/extensions/`: auto thinking level, [automatic compaction](docs/reference.md#automatic-compaction), quota resume, batch guard, monitor hold, the optional Playwriter relay, and TTSR.
-  On supported 1M Claude models, pi starts a background summary above 300,000 tokens when idle or at 320,000 during a run.
+  On supported 1M Claude models, pi starts a background summary above 300,000 tokens when idle or at 360,000 during a run.
   The session can answer new messages while the draft is in progress.
 - **Instructions**: `pi/AGENTS.md.in` becomes `~/.pi/agent/AGENTS.md`.
 
