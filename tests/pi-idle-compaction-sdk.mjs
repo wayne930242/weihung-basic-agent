@@ -426,14 +426,14 @@ async function claudeSession(t, id, mode, config) {
     const first = sm.appendMessage(user("still relevant"));
     sm.appendCompaction("earlier decision", first, 500_000, { readFiles: ["prior.ts"], modifiedFiles: [] }, false);
   }
-  let tokens = 319_999;
+  let tokens = 359_999;
   t.mock.method(session, "getContextUsage", () => ({ tokens, contextWindow: session.model.contextWindow }));
   faux.setResponses([reply("start"), reply("waiting")]);
   await session.prompt("remember this decision");
   await session.prompt(retained);
   await setImmediate();
-  assert.equal(faux.state.callCount, 2, "no draft at 319,999");
-  tokens = 320_000;
+  assert.equal(faux.state.callCount, 2, "no draft at 359,999");
+  tokens = 360_000;
   return host;
 }
 
@@ -441,7 +441,7 @@ for (const [id, mode] of [[opus, "ready"], ["claude-opus-5-5", "ready"],
   ["claude-sonnet-5-6", "ready"], ["claude-sonnet-5-5", "ready"],
   [opus, "pending"], [opus, "failed"], [opus, "stale"], [opus, "override"], [opus, "disabled"],
   [opus, "manual"], [opus, "overflow"], [opus, "aborted"], [opus, "moved"], [opus, "smaller"], ["claude-opus-9", "unlisted"]]) {
-  test(`Claude ${id} ${mode}: draft at 320K or one native summary`, { timeout: 5000 }, async t => {
+  test(`Claude ${id} ${mode}: draft at 360K or one native summary`, { timeout: 5000 }, async t => {
     const config = mode === "override" ? { models: [`${codex}/${luna}`] } : mode === "disabled" ? { enabled: false } : undefined;
     const { session, faux, background, reply, summaries } = await claudeSession(t, id, mode, config);
     const calls = [];
