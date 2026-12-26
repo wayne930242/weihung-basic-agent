@@ -19,13 +19,13 @@ Straw Boss needs one of these environments to launch subagents.
 With `--no-herdr` alone, pi also runs in a plain terminal without subagent dispatch.
 Run `/login` for OpenAI Codex.
 Claude models need no pi login; the bridge uses Claude Code's.
-For [browser work](#browser), install ego lite on the host where pi runs browser commands.
+For [browser work](#browser), install the selected browser (ego lite by default) on the host where pi runs browser commands.
 
 An overlay (`--overlay PATH`) layers a second checkout over this one: its skills and flow templates are linked beside ours, its `pi/AGENTS.append.md` is appended to the generated `~/.pi/agent/AGENTS.md`, the `providers` of its `pi/models.json` are merged into `~/.pi/agent/models.json` (uninstall, or dropping a provider, puts back what it replaced), and its `overlay.json` may declare optional plugins, each a pi package in a checkout that may be absent (the plugin's `variable` environment variable overrides its default path). `overlay.json` looks like `{"plugins": {"alpha": {"name": "alpha", "variable": "PI_ALPHA_ROOT", "path": "../alpha"}}}`, with `path` relative to the overlay. The install records the overlay in the marker, so a later install or uninstall without `--overlay` (the daily `pi-pins.py auto` runs this repository's installer bare) keeps it, and uninstall removes the overlay's links and plugins even when its checkout is gone; `--no-overlay` installs without it.
 
 Installer options:
 
-- `--browser ego-lite|playwriter` selects the [browser setup](#browser) independently of `--profile`.
+- `--browser ego-lite|playwriter|shuttle` selects the [browser setup](#browser) independently of `--profile`.
 - `--home PATH` installs into another home directory, for example a throwaway smoke test.
 - `--skip-external` writes configuration only: no npm, pi package, Herdr, or network installs.
 - `--no-herdr` skips the Herdr CLI and leaves existing integrations and plugins in place.
@@ -49,6 +49,7 @@ Plugins that predated Basic stay, as do the pi binary and its logins.
 
 New installs and upgrades without a saved browser use ego lite.
 Run `bash scripts/install.sh --browser playwriter` to keep the previous setup or `bash scripts/install.sh --browser ego-lite` to switch back.
+`bash scripts/install.sh --browser shuttle` selects [Shuttle Browser](#shuttle-browser).
 The marker records `browser`, so an install without the flag keeps the choice, including during automatic updates.
 
 Follow the [ego lite setup guide][ego-setup] and restart pi after onboarding.
@@ -65,23 +66,43 @@ The unattended profile never starts the relay.
 
 Basic filters the inactive browser skills out of pi's skill list without editing the files.
 If you delete one of these filters from `skills` in `~/.pi/agent/settings.json`, later installs leave it out until you put it back.
-The ego lite setup also hides `browser-tools` from the pi-skills clone.
-Neither setup imports browser data or changes browser permissions.
+The ego lite and Shuttle setups also hide `browser-tools` from the pi-skills clone.
+No setup imports browser data or changes browser permissions.
 
-By default, switching to ego lite removes the Playwriter CLI if Basic installed it.
+By default, switching to ego lite or Shuttle removes the Playwriter CLI if Basic installed it.
 If active sessions still need the CLI, run `bash scripts/install.sh --browser ego-lite --keep-playwriter-cli` instead.
 Basic records `keep_playwriter_cli` separately from `playwriter_preinstalled`, so reinstalls and automatic updates leave the existing CLI and its ownership unchanged.
 Basic neither installs a missing CLI nor starts the relay under ego lite.
 
 When those sessions finish, run `bash scripts/install.sh --release-playwriter-cli` to stay on ego lite and remove only a CLI that Basic installed.
 Alternatively, `--browser playwriter` clears the hold and resumes the pinned CLI install on the default profile.
+The two retention flags go with ego lite; a saved hold also applies under Shuttle.
 `--skip-external` saves the choice and defers CLI changes until the next install with external tools enabled.
 Uninstalling Basic still removes a retained CLI only if Basic installed it.
+
+#### Shuttle Browser
+
+[Shuttle Browser][shuttle] is a Chromium fork for macOS on Apple silicon, Linux x64 and WSL2 that serves MCP itself.
+Each agent identity keeps its own logins, and you can watch its tab group and take it over.
+Install and start it as its README describes, and install `agent-browser` for session-free and scripted checks; Basic installs neither.
+Restart pi after selecting `--browser shuttle`, then ask it to run the server's `list-agents` tool.
+
+Basic registers the MCP server `shuttle` at `http://127.0.0.1:9222/mcp` in `~/.pi/agent/mcp-adapter.json`, behind the `mcp` gateway.
+A `shuttle` server in `~/.config/mcp/mcp.json`, `~/.agents/mcp.json`, `~/.agents/mcp/mcp.json`, `~/.pi/agent/mcp.json` or an overlay's `pi/mcp.json` takes its place, and Basic registers nothing.
+A different `shuttle` entry in `mcp-adapter.json` stops the install (`--check` names it) until `--force` replaces it.
+Switching to another browser or uninstalling removes Basic's entry and gives back the one `--force` replaced.
+
+Before relying on it:
+
+- Shuttle is an early-stage project and does not update itself.
+- Its port has no authentication: any process on the machine can drive the browser with the agents' logins.
+- When 9222 is taken, Shuttle listens on another port. Check `chrome://agents`, define `shuttle` with that URL in `~/.config/mcp/mcp.json` and rerun the installer.
 
 [ego-setup]: https://egolite.ai/document/en/docs/custom-agent-harness
 [ego-skill]: https://github.com/citrolabs/ego-lite/blob/2240a0a7920fd185bbd79394d5c7a804c9892349/skills/ego-browser/SKILL.md
 [ego-space]: https://egolite.ai/document/en/docs/space
 [playwriter-extension]: https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe
+[shuttle]: https://github.com/shuttle-browser/shuttle
 
 ### SB Net for Orca
 
@@ -293,7 +314,7 @@ Retired compaction packages (removed on install; uninstall restores prior user e
 |---|---|
 | `~/.pi/agent/settings.json` | `packages`, [`defaultProvider`, `defaultModel`, `enabledModels`](#models), `theme`, `editorPaddingX`, `collapseChangelog`, `terminal.showTerminalProgress`, `compaction.modelOverrides[provider/model].reserveTokens` |
 | `~/.pi/agent/herdr-agents/config.json` | [`models`](#models), `panes.mode` (`split`), `panes.direction` (`right`) |
-| `~/.pi/agent/mcp-adapter.json` | `settings.hostConfigDiscovery`, `settings.namespaceProxyTools`, `mcpServers.codebase-memory-mcp` |
+| `~/.pi/agent/mcp-adapter.json` | `settings.hostConfigDiscovery`, `settings.namespaceProxyTools`, `mcpServers.codebase-memory-mcp`, `mcpServers.shuttle` (with `--browser shuttle`) |
 
 Basic sets `terminal.images` to `kitty` even with `--no-herdr`.
 Inline images need a terminal that supports the Kitty graphics protocol.

@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
 
+from . import browser
 from .context import Context, ModelSource, State
 from .jsonfile import read_json, write_json
 from .managed import record_keys, remember_keys, restore_keys, restore_nested, restore_value
@@ -28,6 +29,11 @@ MCP_SETTINGS = {"namespaceProxyTools": False}
 # research-hub is no longer registered globally: the projects that use it register it in their own .mcp.json.
 # An earlier install's entry is retired on the next install.
 RESEARCH_HUB = "research-hub"
+# Registered while --browser shuttle is selected. Shuttle serves MCP itself on loopback; the user installs and starts it.
+SHUTTLE = "shuttle"
+SHUTTLE_SERVER = {"url": "http://127.0.0.1:9222/mcp"}
+# pi-mcp-adapter accepts comments and trailing commas; each pattern keeps strings (group 1) and drops one of the two.
+JSONC_NOISE = (re.compile(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', re.DOTALL), re.compile(r'("(?:\\.|[^"\\])*")|,(?=\s*[\]}])'))
 # pi-mcp-adapter owns /mcp; pi's built-in MCP support would otherwise warn on every start that it stepped aside.
 BUILTIN_MCP_OFF = "-builtin:mcp"
 # pi-straw-boss's subagent host falls back to its config.json.example only while config.json is missing; once this install creates the
@@ -528,10 +534,59 @@ def mcp_config_path(agent_dir: Path) -> Path:
     return agent_dir / "mcp-adapter.json"
 
 
+def defines_server(path: Path, name: str) -> bool:
+    """Whether an MCP file the adapter reads names this server. A file it cannot read, the adapter skips too."""
+    try:
+        text = path.read_text()
+        for noise in JSONC_NOISE:
+            text = noise.sub(lambda found: found.group(1) or "", text)
+        config = json.loads(text)
+        return name in config.get("mcpServers", config.get("mcp-servers", {}))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def registers_shuttle(ctx: Context) -> bool:
+    """Whether basic's entry belongs in the adapter's file. It overrides every other global MCP file, so one of those,
+    or the overlay, that names the server keeps it."""
+    if browser.selected(ctx.state) != browser.SHUTTLE or SHUTTLE in overlay_servers():
+        return False
+    shared = (ctx.home / ".config/mcp/mcp.json", ctx.home / ".agents/mcp.json", ctx.home / ".agents/mcp/mcp.json",
+              ctx.agent_dir / "mcp.json")
+    return not any(defines_server(path, SHUTTLE) for path in shared)
+
+
+def shuttle_server_conflicts(ctx: Context) -> Iterator[str]:
+    if not registers_shuttle(ctx):
+        return
+    path = mcp_config_path(ctx.agent_dir)
+    current = read_json(path).get("mcpServers", {}).get(SHUTTLE)
+    if current not in (None, SHUTTLE_SERVER, ctx.state.get("installed_shuttle_server")):
+        yield f"{path} server `{SHUTTLE}` differs from the one --browser shuttle registers; rerun with --force to replace it, or move it to ~/.config/mcp/mcp.json to keep it"
+
+
+def merge_shuttle_server(servers: dict, state: State, wanted: bool) -> None:
+    """Add basic's entry, or give back what it replaced. An entry basic did not write stays the user's."""
+    installed = state.get("installed_shuttle_server")
+    current = servers.get(SHUTTLE)
+    if wanted:
+        if current != SHUTTLE_SERVER:
+            state["previous_shuttle_server"] = deepcopy(current)
+            servers[SHUTTLE] = dict(SHUTTLE_SERVER)
+            state["installed_shuttle_server"] = dict(SHUTTLE_SERVER)
+        return
+    if installed is not None:
+        restore_value(servers, SHUTTLE, installed, state.get("previous_shuttle_server"))
+    for key in ("previous_shuttle_server", "installed_shuttle_server"):
+        state.pop(key, None)
+
+
 def apply_mcp(ctx: Context) -> None:
+    ctx.refuse(shuttle_server_conflicts(ctx))
     path = mcp_config_path(ctx.agent_dir)
     mcp = read_json(path)
     update_mcp(mcp, ctx.state, ctx.home)
+    merge_shuttle_server(mcp["mcpServers"], ctx.state, registers_shuttle(ctx))
     write_json(path, mcp)
 
 
@@ -570,6 +625,7 @@ def restore_mcp(ctx: Context) -> None:
     restore_nested(mcp, "settings", state.get("installed_mcp_settings"), state.get("previous_mcp_settings"), tuple(MCP_SETTINGS))
     if "mcpServers" in mcp:
         restore_value(mcp["mcpServers"], CODEBASE_MEMORY, state.get("installed_mcp_server"), state.get("previous_mcp_server"))
+        merge_shuttle_server(mcp["mcpServers"], state, False)
         # A marker from an install before the retirement still records the research-hub entry it wrote.
         if "installed_research_hub_server" in state:
             restore_value(mcp["mcpServers"], RESEARCH_HUB, state["installed_research_hub_server"], state.get("previous_research_hub_server"))

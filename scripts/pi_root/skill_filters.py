@@ -9,11 +9,14 @@ ORCA = ("orca-cli", "orca-computer-use", "orchestration")
 
 def exclusions(ctx: Context) -> list[str]:
     patterns = [] if ctx.with_orca else [f"-~/.agents/skills/{name}/SKILL.md" for name in ORCA]
-    if browser.selected(ctx.state) == browser.EGO:
-        inactive = ("agent-browser", "playwriter", "browser-tools")
-        patterns.append("-skills/pi-skills/browser-tools/SKILL.md")
-    else:
+    choice = browser.selected(ctx.state)
+    if choice == browser.PLAYWRITER:
         inactive = ("ego-browser",)
+    else:
+        # ego lite brings its own skill; Shuttle keeps agent-browser for session-free and scripted checks.
+        other = "agent-browser" if choice == browser.EGO else "ego-browser"
+        inactive = (other, "playwriter", "browser-tools")
+        patterns.append("-skills/pi-skills/browser-tools/SKILL.md")
     return patterns + [f"-{root}/{name}/SKILL.md" for root in ("~/.agents/skills", "skills") for name in inactive]
 
 

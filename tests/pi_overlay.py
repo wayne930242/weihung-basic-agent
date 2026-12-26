@@ -62,6 +62,31 @@ class OverlayTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'managed by basic'):
                     configs.apply_overlay_servers(ctx)
 
+    def test_an_overlay_shuttle_server_takes_the_place_of_basics(self):
+        from pi_root import configs
+        from pi_root.context import Context
+        from pi_root.jsonfile import read_json
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            overlay = make_overlay(base)
+            ctx = Context(base / 'home', {'browser': 'shuttle'})
+            path = configs.mcp_config_path(ctx.agent_dir)
+            servers = lambda: json.loads(path.read_text())['mcpServers']
+            configs.apply_mcp(ctx)
+            self.assertEqual(servers()['shuttle'], configs.SHUTTLE_SERVER)
+            theirs = configs.SHUTTLE_SERVER | {'idleTimeout': 0}
+            (overlay / 'pi/mcp.json').write_text(json.dumps({'mcpServers': {'shuttle': configs.SHUTTLE_SERVER}}))
+            with mock.patch.dict(os.environ, WEIHUNG_OVERLAY=str(overlay)):
+                configs.apply_mcp(ctx)
+                self.assertNotIn('shuttle', servers())
+                (overlay / 'pi/mcp.json').write_text(json.dumps({'mcpServers': {'shuttle': theirs}}))
+                configs.apply_overlay_servers(ctx)
+                configs.apply_mcp(ctx)
+                self.assertEqual(servers()['shuttle'], theirs)
+                configs.restore_overlay_servers(ctx)
+                configs.restore_mcp(ctx)
+                self.assertNotIn('shuttle', read_json(path).get('mcpServers', {}))
+
     def test_uv_overlay_lifecycle(self):
         from pi_root import overlay_tools
         from pi_root.context import Context

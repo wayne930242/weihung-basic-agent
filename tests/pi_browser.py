@@ -9,6 +9,8 @@ from pathlib import Path
 
 from support.pi import run_script
 
+SHUTTLE = {"url": "http://127.0.0.1:9222/mcp"}
+
 
 class BrowserTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -18,6 +20,7 @@ class BrowserTests(unittest.TestCase):
         self.agent = self.home / ".pi/agent"
         self.marker = self.agent / ".weihung-agent-root.json"
         self.settings = self.agent / "settings.json"
+        self.mcp = self.agent / "mcp-adapter.json"
         self.env = {"HOME": str(self.home), "PATH": os.environ["PATH"]}
 
     def install(self, *args: str) -> None:
@@ -33,6 +36,71 @@ class BrowserTests(unittest.TestCase):
 
     def guidance(self) -> str:
         return (self.agent / "AGENTS.md").read_text() + (self.agent / "rules/browser.md").read_text()
+
+    def server(self) -> dict | None:
+        return json.loads(self.mcp.read_text()).get("mcpServers", {}).get("shuttle") if self.mcp.exists() else None
+
+    def check(self, *args: str) -> subprocess.CompletedProcess:
+        return run_script("install.sh", self.home, "--no-overlay", "--skip-external", *args, check=False)
+
+    def test_shuttle_registers_its_server_until_another_browser_or_uninstall(self) -> None:
+        self.install("--browser", "shuttle")
+        for flags in ((), ("--profile", "unattended")):
+            self.install(*flags)
+            self.assertEqual(json.loads(self.marker.read_text())["browser"], "shuttle")
+            self.assertEqual(self.server(), SHUTTLE)
+            actual = self.guidance()
+            for expected in ("Shuttle", "`shuttle`", "`mcp` gateway", "create-agent", "open-session", "close-session",
+                             "agent-browser --session <name> close", "CAPTCHAs"):
+                self.assertIn(expected, actual)
+            self.assertNotRegex(actual.lower(), "playwriter|ego[- ](lite|browser)")
+        self.install("--browser", "ego-lite")
+        self.assertIsNone(self.server())
+        self.assertIn("codebase-memory-mcp", json.loads(self.mcp.read_text())["mcpServers"])
+        self.install("--browser", "shuttle")
+        self.assertEqual(self.server(), SHUTTLE)
+        run_script("uninstall.sh", self.home, "--skip-external")
+        self.assertIsNone(self.server())
+
+    def test_shuttle_keeps_the_users_own_server_entry(self) -> None:
+        self.agent.mkdir(parents=True)
+        own = {"url": "http://127.0.0.1:9333/mcp"}
+        for entry in (own, SHUTTLE):
+            with self.subTest(entry=entry):
+                self.mcp.write_text(json.dumps({"mcpServers": {"shuttle": entry}}))
+                if entry == own:
+                    for flags in (("--check",), ()):
+                        result = self.check("--browser", "shuttle", *flags)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("server `shuttle`", result.stderr)
+                        self.assertEqual(json.loads(self.mcp.read_text()), {"mcpServers": {"shuttle": own}})
+                        self.assertFalse(self.marker.exists())
+                    self.install("--browser", "shuttle", "--force")
+                    self.install()
+                    self.assertEqual(self.server(), SHUTTLE)
+                else:
+                    self.install("--browser", "shuttle")
+                self.install("--browser", "ego-lite")
+                self.assertEqual(self.server(), entry)
+                self.install("--browser", "shuttle", *(("--force",) if entry == own else ()))
+                run_script("uninstall.sh", self.home, "--skip-external")
+                self.assertEqual(self.server(), entry)
+
+    def test_shuttle_leaves_a_server_another_mcp_file_defines(self) -> None:
+        for name in (".config/mcp/mcp.json", ".agents/mcp.json", ".agents/mcp/mcp.json", ".pi/agent/mcp.json"):
+            with self.subTest(name=name):
+                shared = self.home / name
+                shared.parent.mkdir(parents=True, exist_ok=True)
+                self.install("--browser", "shuttle")
+                self.assertEqual(self.server(), SHUTTLE)
+                text = '{\n  // the host\'s own, {"like": "this"}\n  "mcpServers": {"shuttle": {"url": "http://127.0.0.1:9333/mcp",}, /* more */ },\n}\n'
+                shared.write_text(text)
+                self.install()
+                self.assertIsNone(self.server(), "an entry here would override the host's")
+                self.assertEqual(shared.read_text(), text)
+                shared.unlink()
+                self.install()
+                self.assertEqual(self.server(), SHUTTLE)
 
     def test_default_and_unmarked_upgrade_use_the_installed_guide(self) -> None:
         for upgrade in (False, True):
@@ -69,10 +137,12 @@ class BrowserTests(unittest.TestCase):
         self.settings.write_text(json.dumps({"skills": user}))
         legacy = {"agent-browser", "playwriter", "browser-tools"}
         ego = {"ego-browser"}
+        shuttle = {"agent-browser"}
         self.assertTrue(legacy | ego <= self.discovered())
         for flags, expected in [((), ego), (("--browser", "playwriter"), legacy), ((), legacy),
                                 (("--browser", "ego-lite", "--keep-playwriter-cli", "--with-orca"), ego), ((), ego),
-                                (("--browser", "playwriter"), legacy), (("--browser", "ego-lite"), ego)]:
+                                (("--browser", "playwriter"), legacy), (("--browser", "shuttle"), shuttle), ((), shuttle),
+                                (("--browser", "ego-lite"), ego)]:
             with self.subTest(flags=flags, expected=expected):
                 self.install(*flags)
                 actual = self.discovered()
@@ -85,6 +155,8 @@ class BrowserTests(unittest.TestCase):
                     for command in ("playwriter skill", "agent-browser --session <name> close", "playwriter session delete"):
                         self.assertIn(command, guidance)
                     self.assertIn("CAPTCHAs", guidance)
+                elif expected == shuttle:
+                    self.assertNotRegex(guidance.lower(), "playwriter|ego[- ](lite|browser)")
                 else:
                     self.assertNotRegex(guidance.lower(), "playwriter|agent-browser")
         run_script("uninstall.sh", self.home, "--skip-external")
@@ -109,7 +181,9 @@ class BrowserTests(unittest.TestCase):
     def test_cli_retention_conflicts_fail_before_installing_links(self) -> None:
         for args in [("--keep-playwriter-cli", "--release-playwriter-cli"),
                      ("--browser", "playwriter", "--keep-playwriter-cli"),
-                     ("--browser", "playwriter", "--release-playwriter-cli")]:
+                     ("--browser", "playwriter", "--release-playwriter-cli"),
+                     ("--browser", "shuttle", "--keep-playwriter-cli"),
+                     ("--browser", "shuttle", "--release-playwriter-cli")]:
             with self.subTest(args=args):
                 result = run_script("install.sh", self.home, "--skip-external", *args, check=False)
                 self.assertNotEqual(result.returncode, 0)
@@ -121,6 +195,9 @@ class BrowserTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ego-lite", result.stderr)
         self.assertEqual(self.marker.read_bytes(), before)
+        self.install("--browser", "ego-lite", "--keep-playwriter-cli")
+        self.install("--browser", "shuttle")
+        self.assertIs(json.loads(self.marker.read_text())["keep_playwriter_cli"], True, "a switch never drops the hold")
 
     def test_invalid_selection_fails_before_installing_links(self) -> None:
         for args in [("--browser",), ("--browser", "anything"), ("--browser", "ego-lite", "--browser", "playwriter")]:
