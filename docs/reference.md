@@ -230,6 +230,15 @@ After changing the policy, rerun the installer and reload pi.
 
 [codex-compaction]: https://github.com/openai/codex/blob/main/codex-rs/protocol/src/openai_models.rs
 
+#### Keeping the Claude prompt cache warm
+
+An idle 1M `claude-bridge` session with at least 50,000 prompt tokens can refresh its cache every 50 minutes, up to four times between turns.
+It needs an open task, a running monitor or an active loop, and skips the request during compaction or drafting, while a message is pending, or once the cache is an hour old.
+A new prompt cancels the request.
+An account change, an error, a quota limit or a cache read below half the prompt stops refreshes until the next turn.
+The session records token counts and elapsed time in `claude-cache-warm` entries, without adding messages.
+To disable refreshes, set `keepWarm` to `false` in [pi/compaction.json](../pi/compaction.json) and reload pi.
+
 #### Background summaries
 
 | Session | Start | Default summary models, in order | Requested output limit per call | Timeout per model |

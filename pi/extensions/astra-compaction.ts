@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, SessionBeforeCompactEvent } from "@earendil-works/pi-coding-agent";
 import { background } from "../compaction/background.ts";
 import idleCompaction from "./idle-compaction.ts";
+import { keepWarm } from "./keep-warm.ts";
 import { isMillionClaude } from "../compaction/models.ts";
 import { carryIndex, history, measurement, requestKey, rewrite, type Model } from "../compaction/rewrite.ts";
 
@@ -60,6 +61,7 @@ export default function astraCompaction(pi: ExtensionAPI): void {
   let native = 0;
   const drafts = background(pi);
   const idle = idleCompaction(pi, drafts);
+  if (idle.keepWarm) keepWarm(pi, () => !!active || native > 0 || idle.busy() || drafts.busy());
 
   pi.on("turn_end", (event, ctx) => {
     if (active || native || idle.applying() || !(isAstra(ctx.model) || isMillionClaude(ctx.model))) return drafts.discard();

@@ -135,5 +135,5 @@ export function background(pi: ExtensionAPI) {
     return "defer";
   }
 
-  return { turn, idle, discard, take };
+  return { turn, idle, discard, take, busy: () => !!job && !job.ready && !job.exhausted };
 }

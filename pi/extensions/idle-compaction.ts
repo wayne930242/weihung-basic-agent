@@ -84,5 +84,5 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
     clear();
     return false;
   }
-  return { claim, applying, staleUsage: () => staleUsage };
+  return { claim, applying, staleUsage: () => staleUsage, busy: () => !!request, keepWarm: policy.keepWarm === true };
 }

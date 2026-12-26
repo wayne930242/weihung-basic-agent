@@ -1,5 +1,6 @@
 {
   "defaultIdleTokens": 300000,
+  "keepWarm": true,
   "models": {
     "claude-bridge/claude-opus-5-6": { "contextWindow": 1000000, "idleTokens": 300000, "idleDraft": true, "nativeTokens": 400000 },
     "claude-bridge/claude-opus-5-5": { "contextWindow": 1000000, "idleTokens": 300000, "idleDraft": true, "nativeTokens": 400000 },
