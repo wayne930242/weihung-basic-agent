@@ -54,6 +54,16 @@ test('50 minutes since the cache read, four pings at most, custom telemetry only
   tasks('in_progress'); run(); await tick(); assert.equal(calls.length, 5);
 });
 
+test('a wall clock that runs behind the timer waits out the rest instead of dropping every ping', async t => {
+  const { run, tick, tasks, calls } = setup(t);
+  tasks('pending'); run();
+  const real = Date.now;
+  Date.now = () => real() - 1;
+  t.after(() => { Date.now = real; });
+  await tick(); assert.equal(calls.length, 0);
+  await tick(1); assert.equal(calls.length, 1);
+});
+
 test('a draft in progress blocks a ping even when pi is idle; a later turn can use a shortened interval', async t => {
   let drafting = true;
   const { tasks, run, tick, calls } = setup(t, false, pi => keepWarm(pi, () => drafting, 3000));

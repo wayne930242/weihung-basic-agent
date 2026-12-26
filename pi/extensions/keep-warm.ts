@@ -85,8 +85,10 @@ export function keepWarm(pi: ExtensionAPI, compacting: () => boolean, intervalMs
     pending.unref?.();
     async function check() {
       const ms = Date.now() - at;
+      // The wall clock can run behind the timer's; wait out the rest.
+      if (!signal.aborted && ms < intervalMs) return schedule(ctx, prefix, signal, at, count);
       const model = ctx.model;
-      if (signal.aborted || ms < intervalMs || ms >= 60 * 60_000 || !ctx.isIdle() || ctx.hasPendingMessages() || compacting()
+      if (signal.aborted || ms >= 60 * 60_000 || !ctx.isIdle() || ctx.hasPendingMessages() || compacting()
         || model?.provider !== "claude-bridge" || model.api === "pi-virtual" || model.contextWindow !== 1_000_000
         || model.id !== prefix.modelId || ctx.sessionManager.getSessionId() !== prefix.sessionId
         || !(openTodos.has(prefix.sessionId) || monitors.size || activeLoop(prefix.sessionId))) return;
