@@ -63,29 +63,34 @@ class OverlayTests(unittest.TestCase):
                     configs.apply_overlay_servers(ctx)
 
     def test_an_overlay_shuttle_server_takes_the_place_of_basics(self):
-        from pi_root import configs
-        from pi_root.context import Context
-        from pi_root.jsonfile import read_json
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            overlay = make_overlay(base)
-            ctx = Context(base / 'home', {'browser': 'shuttle'})
-            path = configs.mcp_config_path(ctx.agent_dir)
-            servers = lambda: json.loads(path.read_text())['mcpServers']
-            configs.apply_mcp(ctx)
-            self.assertEqual(servers()['shuttle'], configs.SHUTTLE_SERVER)
-            theirs = configs.SHUTTLE_SERVER | {'idleTimeout': 0}
-            (overlay / 'pi/mcp.json').write_text(json.dumps({'mcpServers': {'shuttle': configs.SHUTTLE_SERVER}}))
-            with mock.patch.dict(os.environ, WEIHUNG_OVERLAY=str(overlay)):
-                configs.apply_mcp(ctx)
-                self.assertNotIn('shuttle', servers())
-                (overlay / 'pi/mcp.json').write_text(json.dumps({'mcpServers': {'shuttle': theirs}}))
-                configs.apply_overlay_servers(ctx)
-                configs.apply_mcp(ctx)
-                self.assertEqual(servers()['shuttle'], theirs)
-                configs.restore_overlay_servers(ctx)
-                configs.restore_mcp(ctx)
-                self.assertNotIn('shuttle', read_json(path).get('mcpServers', {}))
+        basic, theirs, own = ({"url": f"http://127.0.0.1:{port}/mcp"} for port in (9222, 9444, 9333))
+        cases = (
+            # the user's entry, the overlay's, whether Basic is installed first, what dropping the overlay leaves
+            (own, theirs, False, own),
+            (None, basic, False, basic),
+            (None, theirs, True, basic),
+        )
+        for user, overlaid, installed_first, left in cases:
+            with self.subTest(user=user, overlay=overlaid), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory)
+                home = base / "home"
+                path = home / ".pi/agent/mcp-adapter.json"
+                server = lambda: json.loads(path.read_text()).get("mcpServers", {}).get("shuttle") if path.exists() else None
+                overlay = make_overlay(base)
+                (overlay / "pi/mcp.json").write_text(json.dumps({"mcpServers": {"shuttle": overlaid}}))
+                install = lambda *args: run_script("install.sh", home, "--skip-external", "--browser", "shuttle", *args)
+                if user:
+                    path.parent.mkdir(parents=True)
+                    path.write_text(json.dumps({"mcpServers": {"shuttle": user}}))
+                if installed_first:
+                    install("--no-overlay")
+                # Replacing the user's own entry is the overlay's rule, which needs --force; Basic's gives way without it.
+                install("--overlay", str(overlay), *(("--force",) if user else ()))
+                self.assertEqual(server(), overlaid)
+                install("--no-overlay")
+                self.assertEqual(server(), left)
+                run_script("uninstall.sh", home, "--skip-external")
+                self.assertEqual(server(), user)
 
     def test_uv_overlay_lifecycle(self):
         from pi_root import overlay_tools

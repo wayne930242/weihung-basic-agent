@@ -40,6 +40,9 @@ class BrowserTests(unittest.TestCase):
     def server(self) -> dict | None:
         return json.loads(self.mcp.read_text()).get("mcpServers", {}).get("shuttle") if self.mcp.exists() else None
 
+    def entries(self) -> dict:
+        return json.loads(self.mcp.read_text())["mcpServers"]
+
     def check(self, *args: str) -> subprocess.CompletedProcess:
         return run_script("install.sh", self.home, "--no-overlay", "--skip-external", *args, check=False)
 
@@ -62,45 +65,67 @@ class BrowserTests(unittest.TestCase):
         run_script("uninstall.sh", self.home, "--skip-external")
         self.assertIsNone(self.server())
 
-    def test_shuttle_keeps_the_users_own_server_entry(self) -> None:
+    def test_shuttle_never_replaces_the_users_own_server_entry(self) -> None:
         self.agent.mkdir(parents=True)
-        own = {"url": "http://127.0.0.1:9333/mcp"}
-        for entry in (own, SHUTTLE):
+        for entry in ({"url": "http://127.0.0.1:9333/mcp"}, SHUTTLE, None):
             with self.subTest(entry=entry):
                 self.mcp.write_text(json.dumps({"mcpServers": {"shuttle": entry}}))
-                if entry == own:
-                    for flags in (("--check",), ()):
-                        result = self.check("--browser", "shuttle", *flags)
-                        self.assertNotEqual(result.returncode, 0)
-                        self.assertIn("server `shuttle`", result.stderr)
-                        self.assertEqual(json.loads(self.mcp.read_text()), {"mcpServers": {"shuttle": own}})
-                        self.assertFalse(self.marker.exists())
-                    self.install("--browser", "shuttle", "--force")
-                    self.install()
-                    self.assertEqual(self.server(), SHUTTLE)
-                else:
-                    self.install("--browser", "shuttle")
+                for flags in (("--check",), (), ("--force",)):
+                    self.assertEqual(self.check("--browser", "shuttle", *flags).returncode, 0, flags)
+                    self.assertEqual(self.entries()["shuttle"], entry)
                 self.install("--browser", "ego-lite")
-                self.assertEqual(self.server(), entry)
-                self.install("--browser", "shuttle", *(("--force",) if entry == own else ()))
+                self.assertEqual(self.entries()["shuttle"], entry)
+                self.install("--browser", "shuttle")
                 run_script("uninstall.sh", self.home, "--skip-external")
-                self.assertEqual(self.server(), entry)
+                self.assertEqual(self.entries()["shuttle"], entry)
+        # An edit to the installer's own entry makes it the user's.
+        self.mcp.unlink()
+        self.install("--browser", "shuttle")
+        config = json.loads(self.mcp.read_text())
+        config["mcpServers"]["shuttle"] = {"url": "http://[::1]:9222/mcp"}
+        self.mcp.write_text(json.dumps(config))
+        self.install("--force")
+        self.install("--browser", "ego-lite")
+        self.assertEqual(self.server(), {"url": "http://[::1]:9222/mcp"})
 
     def test_shuttle_leaves_a_server_another_mcp_file_defines(self) -> None:
-        for name in (".config/mcp/mcp.json", ".agents/mcp.json", ".agents/mcp/mcp.json", ".pi/agent/mcp.json"):
-            with self.subTest(name=name):
+        own = '{"url": "http://127.0.0.1:9333/mcp"}'
+        jsonc = '{\n  // the host\'s own, {"like": "this"}\n  "mcpServers": {"shuttle": %s, /* more */ },\n}\n' % own
+        aliased = '{"mcpServers": null, "mcp-servers": {"shuttle": %s}}' % own
+        for name, text in ((".config/mcp/mcp.json", jsonc), (".config/mcp/mcp.json", "\ufeff" + jsonc),
+                           (".agents/mcp.json", aliased), (".agents/mcp/mcp.json", jsonc), (".pi/agent/mcp.json", jsonc)):
+            with self.subTest(name=name, text=text):
                 shared = self.home / name
                 shared.parent.mkdir(parents=True, exist_ok=True)
                 self.install("--browser", "shuttle")
                 self.assertEqual(self.server(), SHUTTLE)
-                text = '{\n  // the host\'s own, {"like": "this"}\n  "mcpServers": {"shuttle": {"url": "http://127.0.0.1:9333/mcp",}, /* more */ },\n}\n'
                 shared.write_text(text)
                 self.install()
                 self.assertIsNone(self.server(), "an entry here would override the host's")
                 self.assertEqual(shared.read_text(), text)
                 shared.unlink()
+        # Files that give the adapter no `shuttle` server: a null entry, and pi's own file under the other key.
+        for name, text in ((".config/mcp/mcp.json", '{"mcpServers": {"shuttle": null}}'),
+                           (".pi/agent/mcp.json", '{"mcp-servers": {"shuttle": %s}}' % own)):
+            with self.subTest(name=name, text=text):
+                (self.home / name).write_text(text)
                 self.install()
                 self.assertEqual(self.server(), SHUTTLE)
+                (self.home / name).unlink()
+
+    def test_shuttle_stops_at_an_adapter_file_it_would_shadow_or_break(self) -> None:
+        self.agent.mkdir(parents=True)
+        for config, message in (({"mcp-servers": {"shuttle": {"url": "http://127.0.0.1:9333/mcp"}}}, "mcp-servers"),
+                                ({"mcpServers": None}, "must be an object")):
+            for flags in (("--check",), (), ("--force",)):
+                with self.subTest(config=config, flags=flags):
+                    self.mcp.write_text(json.dumps(config))
+                    result = self.check("--browser", "shuttle", *flags)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(json.loads(self.mcp.read_text()), config)
+                    self.assertFalse(self.marker.exists())
 
     def test_default_and_unmarked_upgrade_use_the_installed_guide(self) -> None:
         for upgrade in (False, True):

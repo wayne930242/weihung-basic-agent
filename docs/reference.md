@@ -88,15 +88,18 @@ Install and start it as its README describes, and install `agent-browser` for se
 Restart pi after selecting `--browser shuttle`, then ask it to run the server's `list-agents` tool.
 
 Basic registers the MCP server `shuttle` at `http://127.0.0.1:9222/mcp` in `~/.pi/agent/mcp-adapter.json`, behind the `mcp` gateway.
-A `shuttle` server in `~/.config/mcp/mcp.json`, `~/.agents/mcp.json`, `~/.agents/mcp/mcp.json`, `~/.pi/agent/mcp.json` or an overlay's `pi/mcp.json` takes its place, and Basic registers nothing.
-A different `shuttle` entry in `mcp-adapter.json` stops the install (`--check` names it) until `--force` replaces it.
-Switching to another browser or uninstalling removes Basic's entry and gives back the one `--force` replaced.
+Basic never replaces a `shuttle` entry of yours, with `--force` either.
+When `mcp-adapter.json`, `~/.config/mcp/mcp.json`, `~/.agents/mcp.json`, `~/.agents/mcp/mcp.json` or `~/.pi/agent/mcp.json` already defines `shuttle`, Basic registers nothing.
+An overlay's `pi/mcp.json` entry takes the place of Basic's and follows the overlay's rules, where `--force` replaces an entry of yours and dropping the overlay gives it back.
+Switching to another browser or uninstalling removes Basic's entry.
+In `mcp-adapter.json`, `shuttle` under `mcp-servers`, or an `mcpServers` that is not an object, stops the install until you fix it.
 
 Before relying on it:
 
 - Shuttle is an early-stage project and does not update itself.
 - Its port has no authentication: any process on the machine can drive the browser with the agents' logins.
-- When 9222 is taken, Shuttle listens on another port. Check `chrome://agents`, define `shuttle` with that URL in `~/.config/mcp/mcp.json` and rerun the installer.
+- When 127.0.0.1:9222 is taken, Shuttle listens elsewhere, on `[::1]` at the same port or on another port, and something else answers the configured URL.
+  Before use, check in Shuttle (`chrome://agents`) the address and port it serves. If they differ, define `shuttle` with that URL in `~/.config/mcp/mcp.json`, rerun the installer and restart pi.
 
 [ego-setup]: https://egolite.ai/document/en/docs/custom-agent-harness
 [ego-skill]: https://github.com/citrolabs/ego-lite/blob/2240a0a7920fd185bbd79394d5c7a804c9892349/skills/ego-browser/SKILL.md

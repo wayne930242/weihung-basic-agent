@@ -48,7 +48,7 @@ STEPS = (
 
 
 # What each step would refuse, in the order of the steps; agy's servers and hook groups are read only when its step runs.
-CONFLICTS = (instructions.conflicts, configs.shuttle_server_conflicts, configs.herdr_model_conflicts, configs.overlay_model_conflicts, configs.overlay_server_conflicts,
+CONFLICTS = (instructions.conflicts, configs.herdr_model_conflicts, configs.overlay_model_conflicts, configs.overlay_server_conflicts,
              configs.overlay_claude_conflicts, configs.compaction_conflicts, tower_mode.conflicts, resources.link_conflicts, agy_config.conflicts)
 
 
@@ -91,7 +91,7 @@ def install(home: Path, skip_external: bool, force: bool, profile: str | None = 
     else:
         ctx.state.pop("overlay", None)
     # Planning writes nothing, so an install that stops at its first step leaves no marker behind.
-    configs.overlay_servers()
+    configs.managed_servers(ctx)
     overlay_tools.pins()
     # --claude-rules asks for its package again, also after a `pi remove`.
     packages.plan(ctx, asked_for=[CLAUDE_RULES_PACKAGE] if claude_rules else [])
