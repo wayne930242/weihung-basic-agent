@@ -2,7 +2,8 @@
 
 Use Shuttle Browser, the `shuttle` MCP server, for browser work, including UI tests.
 The user installs and starts it on this host; report missing setup instead of switching browsers or changing permissions.
-Before the first task, call `list-agents`: a list of agents shows that Shuttle answers.
+Before the first browser task, call `list-agents`; an empty list is a success.
+If you know another Shuttle instance may be answering, stop until the configured address and port match the intended instance.
 If it fails, stop and report it. Another program may hold 127.0.0.1:9222; Shuttle then listens on `[::1]` or another port, and the user has to free the port or correct the `shuttle` server's URL.
 
 - Call its tools through the `mcp` gateway.
