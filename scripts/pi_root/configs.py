@@ -417,8 +417,11 @@ def merge_overlay_servers(ctx: Context, desired: dict) -> None:
     previous = ctx.state.setdefault("previous_overlay_servers", {})
     settle_shuttle(ctx.state, servers)
     installed = ctx.state.get("installed_overlay_servers", {})
-    # A `shuttle` entry edited since the last install is the user's now: dropping what replaces it gives back the edit.
-    if SHUTTLE in installed and SHUTTLE in servers and servers[SHUTTLE] != installed[SHUTTLE]:
+    # Dropping `shuttle` gives back what the file held when the installer took the name, or the user's later edit of the
+    # installer's entry. While the installer does not hold the name, a value an earlier run noted is stale.
+    if SHUTTLE not in installed:
+        previous.pop(SHUTTLE, None)
+    elif SHUTTLE in servers and servers[SHUTTLE] != installed[SHUTTLE]:
         previous[SHUTTLE] = servers[SHUTTLE]
     # Recorded before the write, so a run stopped around it still knows the entry is the installer's.
     if SHUTTLE in desired and servers.get(SHUTTLE) != desired[SHUTTLE]:

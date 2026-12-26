@@ -132,6 +132,43 @@ class OverlayTests(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
 
+    def test_an_edit_after_a_stopped_shuttle_write_survives_an_overlay(self):
+        from pi_root import configs
+        from pi_root.context import Context
+        from pi_root.jsonfile import read_json, write_json
+        own = {"mcpServers": {"shuttle": {"url": "http://127.0.0.1:9333/mcp"}}}
+        for after_write, retried in ((False, False), (False, True), (True, False), (True, True)):
+            with self.subTest(after_write=after_write, retried=retried), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory)
+                home = base / "home"
+                overlay = make_overlay(base)
+                write_json(overlay / "pi/mcp.json", own)
+                path = configs.mcp_config_path(Context(home, {}).agent_dir)
+                load = lambda: Context(home, read_json(home / MARKER) or {"browser": "shuttle"})
+
+                def apply():
+                    ctx = load()
+                    configs.apply_overlay_servers(ctx)
+                    ctx.save()
+
+                real_write = configs.write_or_remove
+
+                def stop(target, value):
+                    if after_write:
+                        real_write(target, value)
+                    raise InterruptedError
+
+                with mock.patch.object(configs, "write_or_remove", stop), self.assertRaises(InterruptedError):
+                    configs.apply_overlay_servers(load())
+                write_json(path, own)
+                if retried:
+                    apply()
+                with mock.patch.dict(os.environ, WEIHUNG_OVERLAY=str(overlay)):
+                    apply()
+                self.assertEqual(read_json(path), own)
+                configs.restore_overlay_servers(load())
+                self.assertEqual(read_json(path), own)
+
     def test_a_run_stopped_around_the_shuttle_write_keeps_the_entry_owned(self):
         from pi_root import configs
         from pi_root.context import Context
