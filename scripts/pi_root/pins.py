@@ -78,14 +78,14 @@ PACKAGES = [
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json.
-    "npm:pi-straw-boss@0.194.0",
+    "npm:pi-straw-boss@0.196.0",
     MEMORY_SOURCE,
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
     "npm:pi-evals@0.14.1",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
-    "npm:pi-team-work@0.8.0",
+    "npm:pi-team-work@0.9.0",
     "npm:@narumitw/pi-goal@0.58.4",
     # Named provider OAuth accounts (several Codex logins, like cc switch for Claude); switching is manual, never automatic rotation.
     "npm:@narumitw/pi-accounts@0.55.0",
@@ -111,7 +111,7 @@ PLAYWRITER = "playwriter@0.17.0"
 AGENT_DESKTOP = "agent-desktop@1.4.1"
 # team-toon-tack: the ttt CLI, the managing-linear-tasks skill and the /ttt-* prompts (resources.py). Pinned like every other
 # package, since an unattended computer runs it in the account that holds a person's Linear key.
-TEAM_TOON_TACK = "team-toon-tack@4.2.3"
+TEAM_TOON_TACK = "team-toon-tack@4.3.0"
 # The statechart skill (MIT, Lauren Tan's pstack in cursor/plugins) and the TLC jar it runs, both fetched at a fixed
 # revision or checksum (scripts/pi_root/resources.py). The skill's own runner would install Java and the jar through mise;
 # the installer fetches the jar itself and the installed wrapper points the runner at it, so mise is not needed.
