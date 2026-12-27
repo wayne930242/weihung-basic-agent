@@ -135,7 +135,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert registry and all("@" in name[1:] for name in registry), registry
     assert {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["!**", "+themes/catppuccin-mocha.json"]} in settings["packages"], settings
     todo_ledger, = [pin for pin in PACKAGES if isinstance(pin, str) and pin.startswith("npm:pi-todo-ledger@")]
-    assert todo_ledger in sources and "npm:cc-safety-net@2.12.1" in sources, sources
+    assert todo_ledger in sources and "npm:cc-safety-net@2.12.5" in sources, sources
     assert not any(s.startswith("npm:@juicesharp/rpiv-todo@") for s in sources), sources
     assert "npm:pi-codex-image-gen@0.4.0" in sources and "npm:pi-web-access@0.49.0" in sources, sources
     robot_hand, = [pin for pin in PACKAGES if isinstance(pin, str) and pin.startswith("npm:pi-robot-hand@")]
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert not any("pi-phoenix-otel" in source for source in sources), sources
     assert MEMORY_SOURCE in sources and not any(s.startswith("npm:@pify/memory") for s in sources), sources
     assert [s for s in sources if s.split("@", 1)[0] in {"npm:pi-loop-monitor", "npm:pi-todo-monitor"}] == ["npm:pi-todo-monitor@0.3.0"], sources
-    assert "npm:@narumitw/pi-goal@0.58.4" in sources, sources
+    assert "npm:@narumitw/pi-goal@0.59.0" in sources, sources
     assert {"source": CLAUDE_RULES_SOURCE, "extensions": ["!**", "+extensions/claude-rules.ts"]} in settings["packages"], settings
     assert not any(s.startswith("npm:pi-todo@") or "pi-curated-themes" in s for s in sources), sources
     assert (settings["defaultProvider"], settings["defaultModel"]) == ("claude-bridge", "claude-opus-5-6"), settings

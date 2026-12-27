@@ -69,7 +69,7 @@ PACKAGES = [
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.3.0",
-    "npm:cc-safety-net@2.12.1",
+    "npm:cc-safety-net@2.12.5",
     "npm:pi-codex-image-gen@0.4.0",
     "npm:pi-robot-hand@0.9.0",
     "npm:pi-auto-tab-name@0.2.0",
@@ -86,7 +86,7 @@ PACKAGES = [
     "npm:pi-evals@0.14.1",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.10.1",
-    "npm:@narumitw/pi-goal@0.58.4",
+    "npm:@narumitw/pi-goal@0.59.0",
     # Named provider OAuth accounts (several Codex logins, like cc switch for Claude); switching is manual, never automatic rotation.
     "npm:@narumitw/pi-accounts@0.55.0",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
