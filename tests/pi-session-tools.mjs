@@ -64,6 +64,24 @@ test("skills and real tool results restore only the relevant tool, never a menti
   assert.ok(generation.request().includes(list));
 });
 
+test("web searches leave source checking inactive, even on resume", () => {
+  const entries = [], h = setup({ entries });
+  h.request();
+  h.fire("tool_result", { toolName: "web_search" });
+  assert.ok(!h.request().includes("source_check"));
+  entries.push({ type: "message", message: { role: "toolResult", toolName: "web_search" } });
+  assert.ok(!setup({ entries }).request().includes("source_check"));
+});
+
+test("an unfamiliar goal contract keeps controls visible for text and structured messages", () => {
+  for (const content of ["<goal_id>abc</goal_id>", [{ type: "text", text: "<goal_id>abc</goal_id>" }]]) {
+    const unknown = { role: "custom", customType: "new-contract", content };
+    assert.ok(setup().request("", [unknown]).includes("goal_wait"));
+    const paused = { type: "custom", customType: "goal-state", data: { goal: { status: "paused" } } };
+    assert.ok(!setup({ entries: [paused] }).request("", [unknown]).includes("goal_wait"));
+  }
+});
+
 test("exact discovery of an inactive third-party tool gives a usable result and survives reload", () => {
   const entries = [], h = setup({ entries });
   h.request();

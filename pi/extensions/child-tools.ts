@@ -54,7 +54,7 @@ function sessionTools(pi: ExtensionAPI) {
           for (const t of e.message.toolsAdded ?? []) used.add(t.name);
         }
       }
-      if (active.includes(sources) && !used.has(sources) && !used.has("web_search")) pending.add(sources);
+      if (active.includes(sources) && !used.has(sources)) pending.add(sources);
       if (active.includes(artifacts) && !used.has(artifacts)) pending.add(artifacts);
       if (pending.size) {
         const kept = active.filter(name => !pending.has(name));
@@ -77,7 +77,7 @@ function sessionTools(pi: ExtensionAPI) {
     }
     if (e.toolName === "codex_generate_image" || e.toolName === "codex_generate_image_artifact" ||
       (e.toolName === "read" && !e.isError && imageSkill.test(String(e.input?.path)))) load(artifacts);
-    if (!e.isError && (e.toolName === "web_enable" || e.toolName === "web_search")) load(sources);
+    if (!e.isError && e.toolName === "web_enable") load(sources);
   });
   // pi-goal checks getActiveTools *before* /goal starts or resumes. Keep its model-only tools selected
   // and omit their declarations only from requests without a live contract (including mid-run changes).
@@ -88,6 +88,13 @@ function sessionTools(pi: ExtensionAPI) {
     const saved = ctx.sessionManager.getBranch().findLast(e => e.type === "custom" && e.customType === "goal-state");
     const status = saved?.type === "custom" && (saved.data as { goal?: { status?: string } } | undefined)?.goal?.status;
     if (status === "active" || status === "budget_limited") return;
+    // A newer goal extension may change both marker names. Keep its controls with the contract.
+    if (!contract && !saved && messages.some(m => {
+      if (!("content" in m)) return false;
+      const content = m.content;
+      return typeof content === "string" ? content.includes("<goal_id>") :
+        Array.isArray(content) && content.some(c => c.type === "text" && c.text.includes("<goal_id>"));
+    })) return;
     return { messages: messages.map(m => m.role === "system" && m.toolsAdded?.some(t => goals.has(t.name))
       ? { ...m, toolsAdded: m.toolsAdded.filter(t => !goals.has(t.name)) } : m) };
   });
