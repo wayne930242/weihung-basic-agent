@@ -15,7 +15,7 @@ PINNED_GIT = {source.partition("@")[0]: source for source in (BRIDGE_SOURCE, MEM
 THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["!**", "+themes/catppuccin-mocha.json"]}
 # Both monitors register the same tools, so the installer switches their settings entry in one step.
 UPSTREAM_MONITOR = "npm:pi-loop-monitor"
-MONITOR_PACKAGE = "npm:pi-todo-monitor@0.4.0"
+MONITOR_PACKAGE = "npm:pi-todo-monitor@0.5.0"
 # Retire the fork and both npm variants together, including the disabled original.
 RETIRED_COMPACTION = ("git:github.com/wayne930242/pi-jev-compaction", "npm:pi-jev-compaction", "npm:@lienat/pi-jev-compaction")
 # Registry packages this setup installed before and now drops; install removes them from settings.
@@ -79,7 +79,7 @@ PACKAGES = [
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json.
-    "npm:pi-straw-boss@0.201.0",
+    "npm:pi-straw-boss@0.202.0",
     MEMORY_SOURCE,
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
