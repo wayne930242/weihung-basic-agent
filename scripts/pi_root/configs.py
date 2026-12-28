@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
 
+from . import browser
 from .context import Context, ModelSource, State
 from .jsonfile import read_json, write_json
 from .managed import record_keys, remember_keys, restore_keys, restore_nested, restore_value
@@ -28,6 +29,11 @@ MCP_SETTINGS = {"namespaceProxyTools": False}
 # research-hub is no longer registered globally: the projects that use it register it in their own .mcp.json.
 # An earlier install's entry is retired on the next install.
 RESEARCH_HUB = "research-hub"
+# Registered while --browser shuttle is selected. Shuttle serves MCP itself on loopback; the user installs and starts it.
+SHUTTLE = "shuttle"
+SHUTTLE_SERVER = {"url": "http://127.0.0.1:9222/mcp"}
+# pi-mcp-adapter accepts comments and trailing commas; each pattern keeps strings (group 1) and drops one of the two.
+JSONC_NOISE = (re.compile(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', re.DOTALL), re.compile(r'("(?:\\.|[^"\\])*")|,(?=\s*[\]}])'))
 # pi-mcp-adapter owns /mcp; pi's built-in MCP support would otherwise warn on every start that it stepped aside.
 BUILTIN_MCP_OFF = "-builtin:mcp"
 # pi-straw-boss's subagent host falls back to its config.json.example only while config.json is missing; once this install creates the
@@ -336,11 +342,70 @@ def overlay_servers() -> dict:
     return servers
 
 
+def defines_server(path: Path, name: str, keys: tuple[str, ...]) -> bool:
+    """Whether the adapter gets this server from the file: its first key that holds a value, comments and a BOM
+    accepted. A file that cannot be read gives the adapter nothing either."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+        for noise in JSONC_NOISE:
+            text = noise.sub(lambda found: found.group(1) or "", text)
+        config = json.loads(text)
+        servers = next((config[key] for key in keys if config.get(key) is not None), {})
+        return isinstance(servers.get(name), dict)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def settle_shuttle(state: State, servers: dict) -> None:
+    """A run stopped around the write of `shuttle` left its intent; the file says whether the write happened."""
+    pending = state.pop("pending_shuttle", None)
+    if pending is not None and servers.get(SHUTTLE) == pending:
+        state["installed_overlay_servers"] = {**state.get("installed_overlay_servers", {}), SHUTTLE: pending}
+
+
+def users_shuttle(ctx: Context) -> bool:
+    """Whether the adapter's file holds a `shuttle` entry of the user's, whatever its value: one the installer did not
+    write, or the one an overlay's entry replaced. A shape basic's entry would shadow or break stops the run."""
+    path = mcp_config_path(ctx.agent_dir)
+    config = read_json(path)
+    servers = config.get("mcpServers", {})
+    if not isinstance(servers, dict):
+        raise ValueError(f"{path}: mcpServers must be an object")
+    # The adapter reads mcp-servers only while mcpServers is absent, and the install writes mcpServers.
+    if SHUTTLE in (config.get("mcp-servers") or {}):
+        raise ValueError(f"{path}: move `{SHUTTLE}` from mcp-servers to mcpServers")
+    settle_shuttle(ctx.state, servers)
+    if SHUTTLE not in servers:
+        return False
+    installed = ctx.state.get("installed_overlay_servers", {})
+    if SHUTTLE not in installed or servers[SHUTTLE] != installed[SHUTTLE]:
+        return True
+    return ctx.state.get("previous_overlay_servers", {}).get(SHUTTLE) is not None
+
+
+def managed_servers(ctx: Context) -> dict:
+    """The overlay's servers, and basic's `shuttle` under --browser shuttle where nothing else defines that name.
+    One record holds both, so passing the name between basic and an overlay keeps what the user had."""
+    servers = overlay_servers()
+    if browser.selected(ctx.state) != browser.SHUTTLE:
+        return servers
+    # Read first: it also checks the shape of the adapter's file, which an overlay's entry goes into too.
+    if users_shuttle(ctx) or SHUTTLE in servers:
+        return servers
+    # The adapter's file overrides these; pi's own mcp.json is read under mcpServers only.
+    shared = [(ctx.home / name, ("mcpServers", "mcp-servers"))
+              for name in (".config/mcp/mcp.json", ".agents/mcp.json", ".agents/mcp/mcp.json")]
+    if any(defines_server(path, SHUTTLE, keys) for path, keys in [*shared, (ctx.agent_dir / "mcp.json", ("mcpServers",))]):
+        return servers
+    return {**servers, SHUTTLE: dict(SHUTTLE_SERVER)}
+
+
 def overlay_server_conflicts(ctx: Context) -> Iterator[str]:
+    wanted = managed_servers(ctx)
     path = mcp_config_path(ctx.agent_dir)
     servers = read_json(path).get("mcpServers", {})
     installed = ctx.state.get("installed_overlay_servers", {})
-    for name, entry in overlay_servers().items():
+    for name, entry in wanted.items():
         if servers.get(name) not in (None, entry, installed.get(name)):
             yield f"{path} server `{name}` differs from overlay pi/mcp.json; rerun with --force to replace it"
 
@@ -350,7 +415,19 @@ def merge_overlay_servers(ctx: Context, desired: dict) -> None:
     config = read_json(path)
     servers = config.get("mcpServers", {})
     previous = ctx.state.setdefault("previous_overlay_servers", {})
+    settle_shuttle(ctx.state, servers)
     installed = ctx.state.get("installed_overlay_servers", {})
+    # Dropping `shuttle` gives back what the file held when the installer took the name, or the user's later edit of the
+    # installer's entry. While the installer does not hold the name, a value an earlier run noted is stale.
+    if SHUTTLE not in installed:
+        previous.pop(SHUTTLE, None)
+    elif SHUTTLE in servers and servers[SHUTTLE] != installed[SHUTTLE]:
+        previous[SHUTTLE] = servers[SHUTTLE]
+    # Recorded before the write, so a run stopped around it still knows the entry is the installer's.
+    if SHUTTLE in desired and servers.get(SHUTTLE) != desired[SHUTTLE]:
+        previous.setdefault(SHUTTLE, servers.get(SHUTTLE))
+        ctx.state["pending_shuttle"] = desired[SHUTTLE]
+        ctx.save()
     for name, entry in desired.items():
         previous.setdefault(name, servers.get(name))
         servers[name] = entry
@@ -362,11 +439,12 @@ def merge_overlay_servers(ctx: Context, desired: dict) -> None:
         config.pop("mcpServers", None)
     write_or_remove(path, config)
     ctx.state["installed_overlay_servers"] = desired
+    ctx.state.pop("pending_shuttle", None)
 
 
 def apply_overlay_servers(ctx: Context) -> None:
     ctx.refuse(overlay_server_conflicts(ctx))
-    merge_overlay_servers(ctx, overlay_servers())
+    merge_overlay_servers(ctx, managed_servers(ctx))
 
 
 def restore_overlay_servers(ctx: Context) -> None:

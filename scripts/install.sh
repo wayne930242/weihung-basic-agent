@@ -26,7 +26,7 @@ BACKUP_ROOT=""
 usage() {
   cat <<'EOF'
 Usage: bash scripts/install.sh [--home PATH] [--check | --force] [--skip-external] [--overlay PATH | --no-overlay] [--profile default|unattended]
-                               [--browser ego-lite|playwriter] [--keep-playwriter-cli | --release-playwriter-cli]
+                               [--browser ego-lite|playwriter|shuttle] [--keep-playwriter-cli | --release-playwriter-cli]
                                [--with-herdr | --no-herdr] [--with-orca]
                                [--claude-rules | --no-claude-rules]
                                [--models-file PATH | --no-models-file]
@@ -52,7 +52,9 @@ or network installers.
 
 --browser ego-lite (default, including upgrades) uses the app's ego-browser
 skill. Install ego lite and finish onboarding separately. --browser playwriter
-selects the previous browser setup. Both profiles remember your choice.
+selects the previous browser setup. --browser shuttle registers the MCP server
+of Shuttle Browser (macOS arm64, Linux x64, WSL2), which you install and start
+yourself. Both profiles remember your choice.
 With ego lite, --keep-playwriter-cli leaves the existing CLI untouched on
 this and later installs. --release-playwriter-cli removes it only if Basic
 installed it. Selecting Playwriter again resumes normal CLI management.
@@ -283,7 +285,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --browser)
-      [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "--browser requires ego-lite or playwriter"
+      [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "--browser requires ego-lite, playwriter or shuttle"
       PREFLIGHT_ARGS+=("--browser=$2")
       shift 2
       ;;

@@ -91,7 +91,7 @@ def install(home: Path, skip_external: bool, force: bool, profile: str | None = 
     else:
         ctx.state.pop("overlay", None)
     # Planning writes nothing, so an install that stops at its first step leaves no marker behind.
-    configs.overlay_servers()
+    configs.managed_servers(ctx)
     overlay_tools.pins()
     # --claude-rules asks for its package again, also after a `pi remove`.
     packages.plan(ctx, asked_for=[CLAUDE_RULES_PACKAGE] if claude_rules else [])

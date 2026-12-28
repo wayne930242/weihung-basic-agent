@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from support.pi import ROOT, run_script
+from pi_root.paths import MARKER
 
 
 def make_overlay(base: Path, skills: tuple[str, ...] = ("extra-skill",)) -> Path:
@@ -61,6 +62,158 @@ class OverlayTests(unittest.TestCase):
                 src.write_text(json.dumps({'mcpServers': {configs.CODEBASE_MEMORY: {}}}))
                 with self.assertRaisesRegex(ValueError, 'managed by basic'):
                     configs.apply_overlay_servers(ctx)
+
+    def test_an_overlay_shuttle_server_takes_the_place_of_basics(self):
+        basic, theirs, own = ({"url": f"http://127.0.0.1:{port}/mcp"} for port in (9222, 9444, 9333))
+        cases = (
+            # the user's entry, the overlay's, whether Basic is installed first, what dropping the overlay leaves
+            (own, theirs, False, own),
+            (None, basic, False, basic),
+            (None, theirs, True, basic),
+        )
+        for user, overlaid, installed_first, left in cases:
+            with self.subTest(user=user, overlay=overlaid), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory)
+                home = base / "home"
+                path = home / ".pi/agent/mcp-adapter.json"
+                server = lambda: json.loads(path.read_text()).get("mcpServers", {}).get("shuttle") if path.exists() else None
+                overlay = make_overlay(base)
+                (overlay / "pi/mcp.json").write_text(json.dumps({"mcpServers": {"shuttle": overlaid}}))
+                install = lambda *args: run_script("install.sh", home, "--skip-external", "--browser", "shuttle", *args)
+                if user:
+                    path.parent.mkdir(parents=True)
+                    path.write_text(json.dumps({"mcpServers": {"shuttle": user}}))
+                if installed_first:
+                    install("--no-overlay")
+                # Replacing the user's own entry is the overlay's rule, which needs --force; Basic's gives way without it.
+                install("--overlay", str(overlay), *(("--force",) if user else ()))
+                self.assertEqual(server(), overlaid)
+                install("--no-overlay")
+                self.assertEqual(server(), left)
+                run_script("uninstall.sh", home, "--skip-external")
+                self.assertEqual(server(), user)
+
+    def test_an_edit_to_basics_shuttle_entry_survives_an_overlay(self):
+        basic, theirs, own = ({"url": f"http://127.0.0.1:{port}/mcp"} for port in (9222, 9444, 9333))
+        for overlaid, force in ((own, ()), (theirs, ("--force",))):
+            with self.subTest(overlay=overlaid), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory)
+                home = base / "home"
+                path = home / ".pi/agent/mcp-adapter.json"
+                server = lambda: json.loads(path.read_text())["mcpServers"]["shuttle"]
+                overlay = make_overlay(base)
+                (overlay / "pi/mcp.json").write_text(json.dumps({"mcpServers": {"shuttle": overlaid}}))
+                install = lambda *args: run_script("install.sh", home, "--skip-external", "--browser", "shuttle", *args)
+                install("--no-overlay")
+                self.assertEqual(server(), basic)
+                config = json.loads(path.read_text())
+                config["mcpServers"]["shuttle"] = own
+                path.write_text(json.dumps(config))
+                install("--overlay", str(overlay), *force)
+                self.assertEqual(server(), overlaid)
+                install("--no-overlay")
+                self.assertEqual(server(), own)
+                run_script("uninstall.sh", home, "--skip-external")
+                self.assertEqual(server(), own)
+
+    def test_an_overlay_shuttle_server_does_not_hide_an_adapter_shape_it_would_break(self):
+        own = {"url": "http://127.0.0.1:9333/mcp"}
+        for config, message in (({"mcp-servers": {"shuttle": own}}, "mcp-servers"), ({"mcpServers": None}, "must be an object")):
+            with self.subTest(config=config), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory)
+                path = base / "home/.pi/agent/mcp-adapter.json"
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(config))
+                overlay = make_overlay(base)
+                (overlay / "pi/mcp.json").write_text(json.dumps({"mcpServers": {"shuttle": own}}))
+                result = run_script("install.sh", base / "home", "--skip-external", "--browser", "shuttle",
+                                    "--overlay", str(overlay), "--check", check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_an_edit_after_a_stopped_shuttle_write_survives_an_overlay(self):
+        from pi_root import configs
+        from pi_root.context import Context
+        from pi_root.jsonfile import read_json, write_json
+        own = {"mcpServers": {"shuttle": {"url": "http://127.0.0.1:9333/mcp"}}}
+        for after_write, retried in ((False, False), (False, True), (True, False), (True, True)):
+            with self.subTest(after_write=after_write, retried=retried), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory)
+                home = base / "home"
+                overlay = make_overlay(base)
+                write_json(overlay / "pi/mcp.json", own)
+                path = configs.mcp_config_path(Context(home, {}).agent_dir)
+                load = lambda: Context(home, read_json(home / MARKER) or {"browser": "shuttle"})
+
+                def apply():
+                    ctx = load()
+                    configs.apply_overlay_servers(ctx)
+                    ctx.save()
+
+                real_write = configs.write_or_remove
+
+                def stop(target, value):
+                    if after_write:
+                        real_write(target, value)
+                    raise InterruptedError
+
+                with mock.patch.object(configs, "write_or_remove", stop), self.assertRaises(InterruptedError):
+                    configs.apply_overlay_servers(load())
+                write_json(path, own)
+                if retried:
+                    apply()
+                with mock.patch.dict(os.environ, WEIHUNG_OVERLAY=str(overlay)):
+                    apply()
+                self.assertEqual(read_json(path), own)
+                configs.restore_overlay_servers(load())
+                self.assertEqual(read_json(path), own)
+
+    def test_a_run_stopped_around_the_shuttle_write_keeps_the_entry_owned(self):
+        from pi_root import configs
+        from pi_root.context import Context
+        from pi_root.jsonfile import read_json
+        basic = configs.SHUTTLE_SERVER
+        theirs = {"url": "http://127.0.0.1:9444/mcp"}
+        for handoff, after_write in ((False, True), (False, False), (True, True), (True, False)):
+            with self.subTest(handoff=handoff, after_write=after_write), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory)
+                home = base / "home"
+                overlay = make_overlay(base)
+                (overlay / "pi/mcp.json").write_text(json.dumps({"mcpServers": {"shuttle": theirs}}))
+                ctx = Context(home, {"browser": "shuttle"})
+                path = configs.mcp_config_path(ctx.agent_dir)
+                server = lambda: read_json(path).get("mcpServers", {}).get("shuttle")
+                load = lambda: Context(home, read_json(ctx.home / MARKER) or {"browser": "shuttle"})
+                if handoff:  # an overlay's entry is in place, and dropping the overlay passes the name to basic
+                    with mock.patch.dict(os.environ, WEIHUNG_OVERLAY=str(overlay)):
+                        configs.apply_overlay_servers(ctx)
+                        ctx.save()
+                before = server()
+                real_write = configs.write_or_remove
+
+                def stop(target, value):
+                    if after_write:
+                        real_write(target, value)
+                    raise InterruptedError
+
+                with mock.patch.object(configs, "write_or_remove", stop), self.assertRaises(InterruptedError):
+                    configs.apply_overlay_servers(load())
+                self.assertEqual(server(), basic if after_write else before)
+                retry = load()
+                configs.apply_overlay_servers(retry)
+                retry.save()
+                self.assertEqual(server(), basic)
+                configs.restore_overlay_servers(load())
+                self.assertIsNone(server())
+
+                # Stopped, then uninstalled without a retry.
+                path.unlink(missing_ok=True)
+                (home / MARKER).unlink()
+                with mock.patch.object(configs, "write_or_remove", stop), self.assertRaises(InterruptedError):
+                    configs.apply_overlay_servers(Context(home, {"browser": "shuttle"}))
+                configs.restore_overlay_servers(load())
+                self.assertIsNone(server())
 
     def test_uv_overlay_lifecycle(self):
         from pi_root import overlay_tools

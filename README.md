@@ -23,6 +23,7 @@ Run `/login` for the providers you use.
 - Browser work defaults to [ego lite](docs/reference.md#browser), including on upgrades.
   Install the app separately and finish onboarding so pi can find its `ego-browser` skill.
   `--browser playwriter` selects the previous setup; `--browser ego-lite` switches back.
+  On a host without ego lite, such as Linux, `--browser shuttle` uses [Shuttle Browser](docs/reference.md#shuttle-browser) over MCP.
   Both install profiles remember the choice.
   If active sessions still need the Playwriter CLI, switch with `--browser ego-lite --keep-playwriter-cli`.
   Reinstalls and automatic updates leave the CLI alone until `--release-playwriter-cli` or `--browser playwriter`.
