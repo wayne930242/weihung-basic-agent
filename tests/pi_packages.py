@@ -22,7 +22,7 @@ os.environ["PATH"] = path_without_agy()
 JEV_FORK = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
 JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
 JEV_SCOPED = "npm:@lienat/pi-jev-compaction@0.1.3"
-ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.23.2"
+ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.24.0"
 ANCHORLOOP_ENTRY = {"source": ANCHORLOOP_SOURCE, "extensions": ["-pi/ttsr.ts"]}
 
 
@@ -53,7 +53,7 @@ def pi_settings_write(ctx: Context, args: list[str]) -> list[packages.Package]:
 
 class MonitorSwitchTests(unittest.TestCase):
     upstream = "npm:pi-loop-monitor@0.2.8"
-    replacement = "npm:pi-todo-monitor@0.3.1"
+    replacement = "npm:pi-todo-monitor@0.4.0"
     user_package = {"source": "npm:pi-loop-monitor-extra@1.0.0", "extensions": ["mine.ts"]}
 
     def setUp(self) -> None:
@@ -93,7 +93,7 @@ class MonitorSwitchTests(unittest.TestCase):
             self.assertEqual(self.monitors(), [self.replacement])
             self.assertEqual(anchorloop_entries(installed), [ANCHORLOOP_ENTRY])
             self.assertEqual([p for p in installed if packages.package_id(p, self.agent) == "npm:pi-todo-ledger"],
-                             ["npm:pi-todo-ledger@0.27.0"])
+                             ["npm:pi-todo-ledger@0.28.0"])
         run_script("uninstall.sh", self.home, "--skip-external")
         self.assertEqual(json.loads(self.settings.read_text())["packages"], [original])
 

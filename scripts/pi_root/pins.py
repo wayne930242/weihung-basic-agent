@@ -1,8 +1,9 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
 BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@6e25f125f74a94091b5b360df0ace643f82a6442"
-# @pify/memory 0.14.1 without the daily logs at session start, and with a list of the sections a capped file leaves out.
-MEMORY_SOURCE = "git:github.com/wayne930242/memory@22b4c98317b937a901a1c5c89df1a3d8995c007e"
+# @pify/memory 0.14.1 without the daily logs at session start, and with a list of the sections a capped file leaves out;
+# reading, forgetting and restoring load on demand.
+MEMORY_SOURCE = "git:github.com/wayne930242/memory@a4bc983c2accf982255df16c80e01f98b5ce72a8"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
 CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.5"
 # Every other revision of a pinned git package, including an unpinned spec, is retired for the current pin.
@@ -14,7 +15,7 @@ PINNED_GIT = {source.partition("@")[0]: source for source in (BRIDGE_SOURCE, MEM
 THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["!**", "+themes/catppuccin-mocha.json"]}
 # Both monitors register the same tools, so the installer switches their settings entry in one step.
 UPSTREAM_MONITOR = "npm:pi-loop-monitor"
-MONITOR_PACKAGE = "npm:pi-todo-monitor@0.3.1"
+MONITOR_PACKAGE = "npm:pi-todo-monitor@0.4.0"
 # Retire the fork and both npm variants together, including the disabled original.
 RETIRED_COMPACTION = ("git:github.com/wayne930242/pi-jev-compaction", "npm:pi-jev-compaction", "npm:@lienat/pi-jev-compaction")
 # Registry packages this setup installed before and now drops; install removes them from settings.
@@ -61,7 +62,7 @@ PACKAGES = [
     "npm:pi-intercom@0.19.0",
     "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
-    "npm:pi-todo-ledger@0.27.0",
+    "npm:pi-todo-ledger@0.28.0",
     THEME_PACKAGE,
     "npm:pi-open-tui@0.5.1",
     QUOTAS_SOURCE,
@@ -71,10 +72,10 @@ PACKAGES = [
     "npm:pi-prose-watch@0.3.0",
     "npm:cc-safety-net@2.12.5",
     "npm:pi-codex-image-gen@0.4.0",
-    "npm:pi-robot-hand@0.9.0",
+    "npm:pi-robot-hand@0.10.0",
     "npm:pi-auto-tab-name@0.2.0",
     # show_doc: documents in the browser, answers back as messages; it replaced pi-herdr-doc-review (same tool name).
-    "npm:pi-better-show@0.12.0",
+    "npm:pi-better-show@0.13.0",
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json.
@@ -83,9 +84,9 @@ PACKAGES = [
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
-    "npm:pi-evals@0.14.1",
+    "npm:pi-evals@0.15.1",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
-    "npm:pi-team-work@0.10.1",
+    "npm:pi-team-work@0.11.0",
     "npm:@narumitw/pi-goal@0.59.0",
     # Named provider OAuth accounts (several Codex logins, like cc switch for Claude); switching is manual, never automatic rotation.
     "npm:@narumitw/pi-accounts@0.55.0",
@@ -140,4 +141,4 @@ UNATTENDED_DROPS = (
 # agent-desktop needs a desktop session, which the box's agents never drive.
 UNATTENDED_DROPPED_SKILLS = ("agent-desktop", "going-to-sleep", "recording-with-obs", "statechart")
 # anchorloop, the workflow skills and extensions; PI_ANCHORLOOP_ROOT swaps in a checkout for testing.
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.23.2"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.24.0"
