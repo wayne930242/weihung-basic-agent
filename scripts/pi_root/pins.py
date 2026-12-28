@@ -79,7 +79,7 @@ PACKAGES = [
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json.
-    "npm:pi-straw-boss@0.200.0",
+    "npm:pi-straw-boss@0.201.0",
     MEMORY_SOURCE,
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
@@ -141,4 +141,4 @@ UNATTENDED_DROPS = (
 # agent-desktop needs a desktop session, which the box's agents never drive.
 UNATTENDED_DROPPED_SKILLS = ("agent-desktop", "going-to-sleep", "recording-with-obs", "statechart")
 # anchorloop, the workflow skills and extensions; PI_ANCHORLOOP_ROOT swaps in a checkout for testing.
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.24.0"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.25.0"
