@@ -70,7 +70,7 @@ PACKAGES = [
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.3.0",
-    "npm:cc-safety-net@2.12.5",
+    "npm:cc-safety-net@2.12.7",
     "npm:pi-codex-image-gen@0.4.0",
     "npm:pi-robot-hand@0.10.0",
     "npm:pi-auto-tab-name@0.2.0",
