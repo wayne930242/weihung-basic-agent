@@ -64,7 +64,7 @@ PACKAGES = [
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
     "npm:pi-todo-ledger@0.28.1",
     THEME_PACKAGE,
-    "npm:pi-open-tui@0.5.1",
+    "npm:pi-open-tui@0.5.2",
     QUOTAS_SOURCE,
     # auto-thinking: Jev picks the thinking level per prompt (Claude sessions once, at the first prompt); `/auto-thinking on|off`.
     "npm:pi-jev-picks@0.2.0",
