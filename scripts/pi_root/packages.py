@@ -216,7 +216,7 @@ def local_packages(state: State) -> list[Package]:
 
 
 def without_upstream_ttsr(package: Package) -> Package:
-    """Load TTSR only from basic, including when anchorloop still ships its own copy, unless the user's filters name that file."""
+    """Prefer Straw Boss's TTSR over an older anchorloop copy. Keep an explicit user choice; Straw Boss then stands down."""
     entry = package if isinstance(package, dict) else {"source": package}
     extensions = entry.get("extensions")
     upstream = "pi/ttsr.ts"

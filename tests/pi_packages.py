@@ -271,7 +271,7 @@ class MonitorSwitchTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
-    def test_install_loads_basic_ttsr_without_loading_anchorloops_copy(self) -> None:
+    def test_install_gets_ttsr_from_straw_boss_without_loading_another_copy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             agent = home / ".pi/agent"
@@ -284,7 +284,10 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(anchorloop_entries(installed), [ANCHORLOOP_ENTRY])
             self.assertIn(str(ROOT), installed)
             manifest = json.loads((ROOT / "package.json").read_text())
-            self.assertIn("./pi/extensions/ttsr.ts", manifest["pi"]["extensions"])
+            self.assertNotIn("./pi/extensions/ttsr.ts", manifest["pi"]["extensions"])
+            self.assertFalse((ROOT / "pi/extensions/ttsr.ts").exists())
+            sb, = [p for p in installed if isinstance(p, str) and p.startswith("npm:pi-straw-boss@")]
+            self.assertGreaterEqual(tuple(map(int, sb.split("@")[1].split("."))), (0, 207, 0))
 
     def test_fresh_install_keeps_jev_picks_without_compaction(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

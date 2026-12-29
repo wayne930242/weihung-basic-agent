@@ -44,9 +44,10 @@ The installer never overwrites a file you own silently, and it is idempotent: re
 ## What you get
 
 - **Skills** in `skills/`: `orchestrate`, `agent-desktop`, `maintaining-pi-setup`, `publishing-pi-extensions`, `recording-with-obs`, `going-to-sleep`, `briefing-gpt-agents`; plus the pinned [`statechart`](https://github.com/cursor/plugins/tree/main/harness/pstack/claude-code/skills/statechart) skill (TLA+ model checking with TLC; needs Java 11 or later), fetched at a fixed revision.
-- **Rules** in `rules/`: conventions for Git, deployment, dependencies, architecture, UI, Go, Python, shell, TypeScript, and Markdown, plus stream rules that basic's TTSR extension uses to block known command mistakes.
+- **Rules** in `rules/`: conventions for Git, deployment, dependencies, architecture, UI, Go, Python, shell, TypeScript, and Markdown, plus stream rules that pi-straw-boss uses to block known command mistakes.
+  Type `/ttsr` in pi to see the active rules.
 - **Model routing** for the subagent roles pi-straw-boss ships and hosts in `pi/herdr-agents-models.json` (and `pi/herdr-agents-models.unattended.json` for the unattended profile).
-- **Extensions** in `pi/extensions/`: auto thinking level, [automatic compaction](docs/reference.md#automatic-compaction), quota resume, batch guard, monitor hold, the optional Playwriter relay, and TTSR.
+- **Extensions** in `pi/extensions/`: auto thinking level, [automatic compaction](docs/reference.md#automatic-compaction), quota resume, batch guard, monitor hold, and the optional Playwriter relay.
   On supported 1M Claude models, pi starts a background summary above 300,000 tokens when idle or at 360,000 during a run.
   The session can answer new messages while the draft is in progress.
 - **Instructions**: `pi/AGENTS.md.in` becomes `~/.pi/agent/AGENTS.md`.

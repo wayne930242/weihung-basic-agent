@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Pairs each failure or correction lesson in pi memory with the stream rule that enforces it,
-// and lists the lessons that still live only as prose. Rules load through basic's own TTSR
-// parser, so this sees them exactly as the running extension does.
+// and lists the lessons that still live only as prose. Use the installed Straw Boss matcher
+// for both the audit and the fixtures, so neither has a separate parser.
 //
 // Usage: node scripts/lesson-audit.mjs [--memory <dir>] [--rules <dir>]
 
@@ -9,7 +9,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import * as ttsr from "../pi/extensions/ttsr.ts";
+
+export const ttsr = await import(pathToFileURL(join(agentDir(), "npm/node_modules/pi-straw-boss/dist/server/ttsr.mjs")).href);
 
 const ROOT = resolve(fileURLToPath(import.meta.url), "../..");
 const LESSON_CATEGORIES = new Set(["failure", "correction"]);
