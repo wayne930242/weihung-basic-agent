@@ -39,7 +39,16 @@ Run `/login` for the providers you use.
 - `bash scripts/uninstall.sh` removes what Basic added, including Herdr components from earlier installs, and restores what it backed up.
   Orca keeps SB Net and its approvals.
 
-The installer never overwrites a file you own silently, and it is idempotent: re-run it after pulling changes.
+The installer never overwrites a file you own silently. You can run it more than once.
+
+## Update
+
+For the update that moves TTSR to Straw Boss, install the `pi-straw-boss` release pinned in the incoming `scripts/pi_root/pins.py` **before** pulling Basic.
+Pi reads Basic directly from this checkout, so `git pull` removes its stream rules extension immediately.
+While both copies are installed, Straw Boss leaves Basic in charge.
+
+Run `git pull` here, rerun `bash scripts/install.sh`, then use `/reload` in pi and check `/ttsr`.
+The installer does not pull this repository.
 
 ## What you get
 
@@ -91,8 +100,6 @@ The installer never overwrites a file you own silently, and it is idempotent: re
    The install records the overlay, so later runs without `--overlay`, including the daily auto-update, keep it. `--no-overlay` drops it, and `uninstall.sh` removes its links and plugins too.
 
 5. Optionally give the overlay its own `scripts/install.sh` that calls this repository's installer with `--overlay "$OVERLAY_ROOT" "$@"`, so one command installs both.
-
-The installer does not pull this repository: run `git pull` here before re-installing to pick up upstream changes.
 
 ### What an overlay cannot change
 

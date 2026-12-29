@@ -1,9 +1,9 @@
 name: Rule fixtures
 on:
   push:
-    paths: ['rules/**']
+    paths: ['rules/**', 'scripts/pi_root/pins.py', 'scripts/lesson-audit.mjs', 'tests/rule-fixtures.mjs']
   pull_request:
-    paths: ['rules/**']
+    paths: ['rules/**', 'scripts/pi_root/pins.py', 'scripts/lesson-audit.mjs', 'tests/rule-fixtures.mjs']
 
 permissions:
   contents: read
