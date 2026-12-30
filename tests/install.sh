@@ -123,7 +123,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert snapshot(home) == first
     text = (home / ".pi/agent/AGENTS.md").read_text()
     assert all(word not in text for word in ("@shared/", "/codex:rescue"))
-    assert "## Memory" in text, text
+    assert "## Lasting facts" in text and "memory_write" not in text, text
     assert "In a large project, search code through the `codebase-memory-mcp` server" in text, text
     settings = json.loads((home / ".pi/agent/settings.json").read_text())
     assert len(settings["packages"]) == len(PACKAGES) + 2, settings  # the pinned packages, anchorloop, and this package
@@ -141,7 +141,8 @@ with tempfile.TemporaryDirectory() as directory:
     robot_hand, = [pin for pin in PACKAGES if isinstance(pin, str) and pin.startswith("npm:pi-robot-hand@")]
     assert robot_hand in sources and not any("pi-secret-drop" in source for source in sources), sources
     assert not any("pi-phoenix-otel" in source for source in sources), sources
-    assert MEMORY_SOURCE in sources and not any(s.startswith("npm:@pify/memory") for s in sources), sources
+    assert {"source": MEMORY_SOURCE, "extensions": ["!**"], "skills": ["!**"]} in settings["packages"], settings  # switched off, its files stay
+    assert not any(s.startswith("npm:@pify/memory") for s in sources), sources
     assert [s for s in sources if s.split("@", 1)[0] in {"npm:pi-loop-monitor", "npm:pi-todo-monitor"}] == ["npm:pi-todo-monitor@0.5.0"], sources
     assert "npm:@narumitw/pi-goal@0.59.0" in sources, sources
     assert {"source": CLAUDE_RULES_SOURCE, "extensions": ["!**", "+extensions/claude-rules.ts"]} in settings["packages"], settings

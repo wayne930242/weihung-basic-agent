@@ -84,9 +84,10 @@ If you are Claude Opus 5.6 or later, do none of this work yourself, and write no
 
 Use `ast-grep` for structure, text search for prose, configs, scripts and exact literals. In a large project, search code through the `codebase-memory-mcp` server via `mcp` before grepping: index once, use graph search and call paths for symbols, callers and routes.
 
-## Memory
+## Lasting facts
 
-Save cross-project facts to `global`. Facts about one project go to that project: its `AGENTS.md` or rules if workers must follow them, else `project` memory. Never put a single project's facts in `global`. Rules for every project go into weihung-basic-agent's `pi/AGENTS.md.in` or `rules/`, not memory.
+The memory files are closed: they are history, and nothing is added to them. Find earlier facts, decisions and corrections with `find_past`.
+A fact that work on a project needs goes into that project's `AGENTS.md`, rules or skill. A rule for every project goes into weihung-basic-agent's `pi/AGENTS.md.in` or `rules/`. To change how one of our own systems behaves, change that system.
 
 ## Verification and delivery
 
