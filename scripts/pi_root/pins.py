@@ -64,13 +64,13 @@ PACKAGES = [
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
     "npm:pi-todo-ledger@0.28.1",
     THEME_PACKAGE,
-    "npm:pi-open-tui@0.5.1",
+    "npm:pi-open-tui@0.5.2",
     QUOTAS_SOURCE,
     # auto-thinking: Jev picks the thinking level per prompt (Claude sessions once, at the first prompt); `/auto-thinking on|off`.
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.3.0",
-    "npm:cc-safety-net@2.12.5",
+    "npm:cc-safety-net@2.12.7",
     "npm:pi-codex-image-gen@0.4.0",
     "npm:pi-robot-hand@0.10.0",
     "npm:pi-auto-tab-name@0.2.0",
@@ -94,7 +94,7 @@ PACKAGES = [
     "npm:pi-web-access@0.49.0",
     # Directory layers: a trusted folder with .pi/layer.json gives its skills, prompts, context, path-scoped rules and MCP servers
     # to every session inside it, also to its submodules and linked worktrees elsewhere; trusted roots live in ~/.pi/agent/pi-layers.json.
-    "npm:pi-layers@0.1.4",
+    "npm:pi-layers@0.2.0",
     CLAUDE_RULES_PACKAGE,
 ]
 # The Herdr plugins in pi-straw-boss, each installed with `herdr plugin install` at its tag: plugin id, repository path, tag,

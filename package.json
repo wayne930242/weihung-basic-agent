@@ -14,6 +14,7 @@
       "./pi/extensions/monitor-hold.ts",
       "./pi/extensions/playwriter-relay.ts",
       "./pi/extensions/quota-resume.ts",
+      "./pi/extensions/skill-list.ts",
       "./pi/extensions/suite-guard.ts"
     ]
   },
