@@ -1,6 +1,7 @@
 """The generated ~/.pi/agent/AGENTS.md."""
 
 import hashlib
+import re
 import shutil
 from collections.abc import Iterator
 from datetime import datetime
@@ -12,8 +13,20 @@ from .paths import ROOT, overlay_root
 from .unattended import instructions_template
 
 
+def merge_sections(text: str, addition: str) -> str:
+    """Append an overlay's `## ` sections; one whose heading `text` already has replaces that section, so the two never disagree."""
+    for section in re.split(r"(?m)^(?=## )", addition.strip()):
+        heading = section.partition("\n")[0].strip()
+        old = re.search(rf"(?ms)^{re.escape(heading)}[ \t]*\n.*?(?=^## |\Z)", text) if heading.startswith("## ") else None
+        if old:
+            text = f"{text[:old.start()]}{section.strip()}\n\n{text[old.end():]}".rstrip() + "\n"
+        elif section.strip():
+            text += "\n" + section.strip() + "\n"
+    return text
+
+
 def instructions(profile: str | None = None, *, browser_choice: str = browser.EGO, with_orca: bool = False) -> str:
-    """The profile, browser, optional Orca guidance, then the overlay's pi/AGENTS.append.md."""
+    """The profile, browser, optional Orca guidance, then the overlay's pi/AGENTS.append.md, whose sections replace those of the same heading."""
     text = instructions_template(ROOT, profile).read_text().rstrip() + "\n"
     if browser_choice == browser.PLAYWRITER and unattended.is_unattended(profile):
         text += "\n## Browser\n\nUse headless `agent-browser`. Close only your session with `agent-browser --session <name> close`.\n"
@@ -23,7 +36,7 @@ def instructions(profile: str | None = None, *, browser_choice: str = browser.EG
         text += "\n" + (ROOT / "pi/AGENTS.orca.md.in").read_text().rstrip() + "\n"
     overlay = overlay_root()
     if overlay and (overlay / "pi/AGENTS.append.md").is_file():
-        text += "\n" + (overlay / "pi/AGENTS.append.md").read_text().rstrip() + "\n"
+        text = merge_sections(text, (overlay / "pi/AGENTS.append.md").read_text())
     return text
 
 

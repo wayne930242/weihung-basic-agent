@@ -25,6 +25,21 @@ def make_overlay(base: Path, skills: tuple[str, ...] = ("extra-skill",)) -> Path
 
 
 class OverlayTests(unittest.TestCase):
+    def test_a_section_with_a_known_heading_replaces_it(self):
+        from pi_root import instructions
+        with tempfile.TemporaryDirectory() as directory:
+            overlay = make_overlay(Path(directory))
+            plain = instructions.instructions()
+            (overlay / "pi/AGENTS.append.md").write_text("## Memory\n\nClosed here.\n\n## Overlay\n\nOverlay-only instruction.\n")
+            with mock.patch.dict(os.environ, WEIHUNG_OVERLAY=str(overlay)):
+                merged = instructions.instructions()
+        titles = [line for line in plain.splitlines() if line.startswith("## ")]
+        self.assertIn("## Memory", titles)
+        self.assertEqual([line for line in merged.splitlines() if line.startswith("## ")], [*titles, "## Overlay"])
+        self.assertIn("## Memory\n\nClosed here.\n\n## ", merged)
+        self.assertNotIn("Save cross-project facts", merged)
+        self.assertTrue(merged.endswith("## Overlay\n\nOverlay-only instruction.\n"))
+
     def test_mcp_overlay_lifecycle(self):
         from pi_root import configs
         from pi_root.context import Context
