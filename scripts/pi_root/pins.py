@@ -1,8 +1,8 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
 BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@6e25f125f74a94091b5b360df0ace643f82a6442"
-# @pify/memory 0.14.1 (our fork). Switched off on 2026-12-30: nothing is loaded, so no session reads or writes memory. The files stay
-# as history, which Straw Boss's `find_past` searches. The pin goes once their entries have moved into the projects' own files.
+# @pify/memory 0.14.1 without the daily logs at session start, and with a list of the sections a capped file leaves out;
+# reading, forgetting and restoring load on demand.
 MEMORY_SOURCE = "git:github.com/wayne930242/memory@a4bc983c2accf982255df16c80e01f98b5ce72a8"
 QUOTAS_SOURCE = "npm:@latentminds/pi-quotas@0.6.1"
 CLAUDE_RULES_SOURCE = "npm:pi-code@1.10.5"
@@ -13,7 +13,6 @@ PINNED_GIT = {source.partition("@")[0]: source for source in (BRIDGE_SOURCE, MEM
 # the package's other files would load.
 # Catppuccin Mocha with only official palette colors, matching Herdr, Ghostty, and SketchyBar; the filter loads Mocha alone.
 THEME_PACKAGE = {"source": "npm:@sherif-fanous/pi-catppuccin@0.3.0", "themes": ["!**", "+themes/catppuccin-mocha.json"]}
-MEMORY_PACKAGE = {"source": MEMORY_SOURCE, "extensions": ["!**"], "skills": ["!**"]}
 # Both monitors register the same tools, so the installer switches their settings entry in one step.
 UPSTREAM_MONITOR = "npm:pi-loop-monitor"
 MONITOR_PACKAGE = "npm:pi-todo-monitor@0.5.0"
@@ -81,7 +80,7 @@ PACKAGES = [
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json. Its TTSR extension watches rules even outside Herdr.
     "npm:pi-straw-boss@0.207.0",
-    MEMORY_PACKAGE,
+    MEMORY_SOURCE,
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.

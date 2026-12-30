@@ -158,10 +158,9 @@ After edits, type-check with the project's own checker or build. Use `ast-grep` 
 
 In a large project, search code through the `codebase-memory-mcp` server behind `mcp` before grepping: index the repository once, then use its graph search and call-path tools to find symbols, callers, and routes.
 
-## Lasting facts
+## Memory
 
-The memory files are closed: they are history, and nothing is added to them. Find earlier facts, decisions and corrections with `find_past`.
-A fact that work on a project needs goes into that project's `AGENTS.md`, rules or skill. A rule for every project goes into weihung-basic-agent's `pi/AGENTS.md.in` or `rules/`. To change how one of our own systems behaves, change that system.
+Save cross-project facts to `global` memory and only conventions the repository ships to `project`. Rules for every project go into weihung-basic-agent's `pi/AGENTS.md.in` or `rules/`, not memory.
 
 ## Verification and delivery
 

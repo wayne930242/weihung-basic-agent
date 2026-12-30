@@ -36,7 +36,7 @@ Pi keeps its core small and leaves features to extensions. Before saying pi lack
 7. **Install and verify.** Run `bash scripts/install.sh`, then load pi once:
    `echo '{"id":"s","type":"get_commands"}' | pi --mode rpc --no-session --offline --no-approve` from `~/.local/state/weihung-agent-root`. The load must exit 0 with a successful response. Ask the user to `/reload` their running sessions.
    - **Completion Criterion**: install and the load both pass.
-8. **Retire stale lessons.** Search the skills, rules and `AGENTS.md` files for every issue number and behavior that the changelog says is fixed (for example, `5581`). Report each line that the fix makes obsolete, then remove it once the user agrees.
+8. **Retire stale lessons.** Search memory for every issue number and behavior that the changelog says is fixed (for example, `memory_search` for `5581`). Report each entry that the fix makes obsolete, then remove it with `memory_forget` once the user agrees.
    - **Completion Criterion**: each matching entry is removed, kept for a stated reason, or awaiting the user's decision.
 
 Commit by concern (extension fix, pin bumps, fork pin, this skill) and follow this repository's `AGENTS.md`.
