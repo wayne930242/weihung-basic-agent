@@ -22,7 +22,7 @@ os.environ["PATH"] = path_without_agy()
 JEV_FORK = "git:github.com/wayne930242/pi-jev-compaction@1ad92f6850d4601cdce36bd5a0c0bd8734a7e2f7"
 JEV_ORIGINAL = {"source": "npm:pi-jev-compaction@1.0.0", "extensions": []}
 JEV_SCOPED = "npm:@lienat/pi-jev-compaction@0.1.3"
-ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.25.1"
+ANCHORLOOP_SOURCE = "npm:pi-anchorloop@3.26.0"
 ANCHORLOOP_ENTRY = {"source": ANCHORLOOP_SOURCE, "extensions": ["-pi/ttsr.ts"]}
 
 
@@ -271,6 +271,22 @@ class MonitorSwitchTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
+    def test_npm_root_gaps_names_what_two_installs_at_once_removed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            agent = Path(directory)
+            self.assertEqual(packages.npm_root_gaps(agent), [], "no npm root yet")
+            entries = {"": {}, "node_modules/sb": {"version": "1.0.0"}, "node_modules/sb/node_modules/picks": {"version": "0.1.0"},
+                       "node_modules/other-os": {"version": "2.0.0", "optional": True}, "node_modules/linked": {"link": True}}
+            for path, version in (("sb", "1.0.0"), ("sb/node_modules/picks", "0.1.0")):
+                folder = agent / "npm/node_modules" / path
+                folder.mkdir(parents=True)
+                (folder / "package.json").write_text(json.dumps({"version": version}))
+            (agent / "npm/package-lock.json").write_text(json.dumps({"packages": entries}))
+            self.assertEqual(packages.npm_root_gaps(agent), [])
+            (agent / "npm/node_modules/sb/node_modules/picks/package.json").unlink()
+            (agent / "npm/node_modules/sb/package.json").write_text('{"version": "0.9.0"}')
+            self.assertEqual(packages.npm_root_gaps(agent), ["node_modules/sb: want 1.0.0, found 0.9.0", "node_modules/sb/node_modules/picks: want 0.1.0, found None"])
+
     def test_install_gets_ttsr_from_straw_boss_without_loading_another_copy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)

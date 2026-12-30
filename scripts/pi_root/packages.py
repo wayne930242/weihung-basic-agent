@@ -524,6 +524,9 @@ def apply(ctx: Context) -> None:
         for key in plugin_keys(state):
             if state.get(key) in local:
                 external.run_optional_plugin("install", home, state[key])
+        if gaps := npm_root_gaps(agent_dir):
+            raise ValueError("packages are not whole on disk, though npm said they were installed; another npm may have run in "
+                             f"{agent_dir / 'npm'} at the same time. Run the install again:\n  " + "\n  ".join(gaps))
     settings = read_json(settings_path)
     current = settings.get("packages", [])
     entries: dict[str, Package] = {}
@@ -539,6 +542,19 @@ def apply(ctx: Context) -> None:
     state.pop("latest_displaced")
     if left_out:
         print(f"Left out because you removed them: {', '.join(left_out)}. `pi install <package>` brings one back.")
+
+
+def npm_root_gaps(agent_dir: Path) -> list[str]:
+    """What pi's npm root lacks of its own package-lock.json, nested copies too. Two installs there at once remove each other's files."""
+    root = agent_dir / "npm"
+    gaps = []
+    for path, entry in read_json(root / "package-lock.json").get("packages", {}).items():
+        if not path or entry.get("link"):
+            continue
+        found = read_json(root / path / "package.json").get("version")
+        if found != entry.get("version") and not (found is None and (entry.get("optional") or entry.get("peer"))):
+            gaps.append(f"{path}: want {entry.get('version')}, found {found}")
+    return gaps
 
 
 def restore_installs(ctx: Context, pending: list[Package]) -> None:
