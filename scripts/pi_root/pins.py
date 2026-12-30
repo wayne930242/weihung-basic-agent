@@ -94,7 +94,7 @@ PACKAGES = [
     "npm:pi-web-access@0.49.0",
     # Directory layers: a trusted folder with .pi/layer.json gives its skills, prompts, context, path-scoped rules and MCP servers
     # to every session inside it, also to its submodules and linked worktrees elsewhere; trusted roots live in ~/.pi/agent/pi-layers.json.
-    "npm:pi-layers@0.2.0",
+    "npm:pi-layers@0.3.0",
     CLAUDE_RULES_PACKAGE,
 ]
 # The Herdr plugins in pi-straw-boss, each installed with `herdr plugin install` at its tag: plugin id, repository path, tag,
