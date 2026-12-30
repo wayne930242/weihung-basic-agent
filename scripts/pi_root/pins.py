@@ -64,7 +64,7 @@ PACKAGES = [
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
     "npm:pi-todo-ledger@0.28.1",
     THEME_PACKAGE,
-    "npm:pi-open-tui@0.5.2",
+    "npm:pi-open-tui@0.5.3",
     QUOTAS_SOURCE,
     # auto-thinking: Jev picks the thinking level per prompt (Claude sessions once, at the first prompt); `/auto-thinking on|off`.
     "npm:pi-jev-picks@0.2.0",
@@ -141,4 +141,4 @@ UNATTENDED_DROPS = (
 # agent-desktop needs a desktop session, which the box's agents never drive.
 UNATTENDED_DROPPED_SKILLS = ("agent-desktop", "going-to-sleep", "recording-with-obs", "statechart")
 # anchorloop, the workflow skills and extensions; PI_ANCHORLOOP_ROOT swaps in a checkout for testing.
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.26.0"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.27.0"
