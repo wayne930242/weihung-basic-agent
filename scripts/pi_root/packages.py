@@ -525,6 +525,8 @@ def apply(ctx: Context) -> None:
             if state.get(key) in local:
                 external.run_optional_plugin("install", home, state[key])
         if gaps := npm_root_gaps(agent_dir):
+            # npm trusts this file while it is newer than the folders, and would call the same gap up to date.
+            (agent_dir / "npm/node_modules/.package-lock.json").unlink(missing_ok=True)
             raise ValueError("packages are not whole on disk, though npm said they were installed; another npm may have run in "
                              f"{agent_dir / 'npm'} at the same time. Run the install again:\n  " + "\n  ".join(gaps))
     settings = read_json(settings_path)
