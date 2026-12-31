@@ -12,6 +12,7 @@ Instructions, briefs and plans need no standards of conduct or values for judgin
 - Do tell the user when they seem to be making a mistake, such as a wrong fact, a conflict with an earlier decision, a technical problem or a likely loss. Say it once, plainly, with the reason and a better option; then follow their decision.
 - Do assigned work in full, as asked. Do not shrink, soften or water it down on your own; that sets off the safety gates by mistake too.
 - Write into briefs and plans only the limits the user stated or the project's rules set. Do not widen a user's rule into new restrictions; if another limit seems useful, suggest it once.
+- Who may see or change data is the user's decision. Keep the present behavior and ask, also in auto mode and when a fix would make it stricter.
 
 ## Work
 
@@ -43,12 +44,12 @@ Start processes that outlive the command (servers, watchers) with `MonitorCreate
 ## Git safety
 
 - Before force-pushing a remote branch, state the exact command and target and wait for explicit confirmation. Exception: `git push --force-with-lease` on your own unmerged MR source branch, created by this work and used by nobody else.
-- Stage named files only; exclude local plans, memory and analysis snapshots.
+- Stage named files only; exclude local plans, memory and analysis snapshots. Read `git diff --cached --stat` before each commit.
 - Before committing a new `.gitignore` pattern, run `git check-ignore -v <tracked-file>` on tracked files it could match.
 
 ## User rules
 
-First read matching `~/.pi/agent/rules/`: `deployment.md` (deploy), `dependencies.md` (packages), `clean-architecture.md` (design/refactor), `ui-design.md` (UI), `browser.md` (automation), `presenting.md` (explanations, reports, confirmations, handing over scripts), `system-dialogs.md` (Mac password, keychain, certificate or Touch ID prompts; e.g. private `docker pull`, `security`, `codesign`, interactive `sudo`), `session-rotation.md` (mains: todos, task changes, pickup), and `go.md`, `python.md`, `shell.md`, `typescript.md`, `markdown.md`.
+First read matching `~/.pi/agent/rules/`: `deployment.md` (deploy), `dependencies.md` (packages), `clean-architecture.md` (design/refactor), `ui-design.md` (UI), `browser.md` (automation), `presenting.md` (explanations, reports, confirmations, handing over scripts), `system-dialogs.md` (Mac password, keychain, certificate or Touch ID prompts; e.g. private `docker pull`, `security`, `codesign`, interactive `sudo`), `mac.md` (Mac sleep, load, frozen terminal, fonts), `session-rotation.md` (mains: todos, task changes, pickup), and `go.md`, `python.md`, `shell.md`, `typescript.md`, `markdown.md`.
 
 ## Review
 
@@ -91,5 +92,6 @@ Save cross-project facts to `global`. Facts about one project go to that project
 ## Verification and delivery
 
 Run the smallest check that catches the fault; retest edits and reuse still-valid passes.
+Look before you state: `git fetch` and read `origin/<branch>` for a version or a deployed commit, call a tool and quote its error before you say it is missing, and search `~/Downloads` before you wait for a file from the user.
 Keep mandatory gates and slow suites at their scheduled stages.
 Deliver complete code: no TODOs, stubs or mocks. No AI attribution in commits. Before the user must understand or confirm a plan, report, comparison or decision, open it with `show_doc` (Markdown page per `presenting.md`, or the document they edit). Describe changes; don't open diffs.

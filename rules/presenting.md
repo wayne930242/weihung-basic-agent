@@ -4,6 +4,7 @@ The user does not read code diffs; describe a change instead.
 
 When an answer has several parts, compares options, or needs the user's confirmation, write one Markdown page at `/tmp/<task>-<topic>.md` and open it with `show_doc` and `view: "page"`; the chat then gives the conclusion in a line or two.
 The page renders in the user's default browser with a built-in style, so write plain Markdown and no CSS or scripts. `show_doc`'s description lists the blocks a page supports; pick the one that fits the content. Draw a diagram instead of describing a flow in prose.
+Check that the page really opened before you say it is on screen; `show_doc` and `open` can succeed without showing it.
 Lay out every `mermaid` diagram vertically (`flowchart TD`, `stateDiagram-v2` with `direction TB`), never `LR`: a wide diagram shrinks to fit the page and becomes unreadable. Split a long chain into subgraphs or several diagrams rather than turning it sideways.
 Put `answering` views on that page; use `cards` or `table` for read-only comparisons.
 Put the conclusion first.

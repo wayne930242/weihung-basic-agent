@@ -14,6 +14,7 @@ A package that also ships a skill and compiled helper scripts, such as `pi-robot
 ### 1. Claim the name
 
 `npm view <name>` and `gh repo view wayne930242/<name>` both report not found.
+Names are unscoped: the maintainer's npm account owns no scope.
 Name choices belong to the user; offer candidates that pass this check.
 
 **Complete when:** the user picked a name that is free on npm and GitHub.
@@ -23,6 +24,8 @@ Name choices belong to the user; offer candidates that pass this check.
 - `package.json` carries the `pi-package` keyword (this is what lists it in the gallery), `pi.extensions` pointing at `./src/index.ts`, `files` limited to what pi loads, pi packages as `peerDependencies` with `"*"`, and the same packages pinned to their latest versions in `devDependencies`.
 - Relative imports inside `src/` end in `.ts`: pi reloads TypeScript on `/reload`, while Node caches `.js` modules for the life of the process.
 - Tests drive the registered tool's `execute()` against a minimal `ExtensionAPI` and `ExtensionContext`, as in `pi-robot-hand/tests/tool.test.ts`.
+- pi awaits the `session_start` handlers in order. Never wait there for another extension's answer: the two deadlock.
+- `AbortSignal.timeout(ms)` throws on a fraction, and aborting a fetch does not end a body that is still streaming: race the read against the timer.
 
 **Complete when:** `npm run check` and `npm test` pass, and `npm pack --dry-run` lists only the intended files.
 
@@ -88,8 +91,9 @@ Report the gallery page's status to the user without waiting on it or polling fo
 
 ## New release
 
-1. Bump `version` in `package.json`, commit, and push `main` with a matching tag: `git tag v<version> && git push origin main v<version>`.
-2. The `Publish` workflow runs check and tests, confirms the tag matches the version, and publishes through trusted publishing.
-3. Once npm lists the version, move the install to it with `pi install npm:<name>@<version>`. When `scripts/pi_root/pins.py` pins the package, always bump that pin too: `python3 scripts/pi-pins.py bump <name>` (`team-toon-tack` for the ttt CLI) also rewrites the tests and docs that quote it.
+1. Ask the user for a yes to this version, also when checks and review are green. A general permission to deploy does not cover a public package.
+2. Bump `version` in `package.json`, commit, and push `main` with a matching tag: `git tag v<version> && git push origin main v<version>`.
+3. The `Publish` workflow runs check and tests, confirms the tag matches the version, and publishes through trusted publishing.
+4. Once npm lists the version, move the install to it with `pi install npm:<name>@<version>`. When `scripts/pi_root/pins.py` pins the package, bump that pin in the same round, run that repository's tests and push its `main`: `python3 scripts/pi-pins.py bump <name>` (`team-toon-tack` for the ttt CLI) also rewrites the tests and docs that quote it.
 
 **Complete when:** `gh run list --repo wayne930242/<name> --limit 1` shows the run succeeded and `npm view <name> version` prints the new version.

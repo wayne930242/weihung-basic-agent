@@ -34,7 +34,8 @@ Pi keeps its core small and leaves features to extensions. Before saying pi lack
 6. **Check the scheduled update.** Read the tail of `~/.local/state/weihung-agent-root/pi-autoupdate.log`. Repeated `Skipped:` lines mean `auto` has not run since the first of them; remove the cause, such as untracked machine-local state that belongs in `.gitignore`.
    - **Completion Criterion**: nothing in the repository blocks the next `auto` run.
 7. **Install and verify.** Run `bash scripts/install.sh`, then load pi once:
-   `echo '{"id":"s","type":"get_commands"}' | pi --mode rpc --no-session --offline --no-approve` from `~/.local/state/weihung-agent-root`. The load must exit 0 with a successful response. Ask the user to `/reload` their running sessions.
+   `echo '{"id":"s","type":"get_commands"}' | pi --mode rpc --no-session --offline --no-approve` from `~/.local/state/weihung-agent-root`. The load must exit 0 with a successful response. Then ask this computer's standing main for one reload pass (`cli.mjs reload --stale --except <own session>`); it reloads idle sessions only, so follow up on those it skipped. An acceptance counts only in a session that reloaded.
+   When a package is retired, take it out of the settings first and delete its files only after every running session has reloaded. Two packages that register the same tool name keep pi from starting.
    - **Completion Criterion**: install and the load both pass.
 8. **Retire stale lessons.** Search memory for every issue number and behavior that the changelog says is fixed (for example, `memory_search` for `5581`). Report each entry that the fix makes obsolete, then remove it with `memory_forget` once the user agrees.
    - **Completion Criterion**: each matching entry is removed, kept for a stated reason, or awaiting the user's decision.

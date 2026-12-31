@@ -1,6 +1,6 @@
 # Main session rotation
 
-Give each todo its outcome, inputs (including paths), dependencies, decisions, constraints and check.
+Give each todo its outcome, inputs (including paths, none below `/tmp`: a reboot empties it), dependencies, decisions, constraints and check.
 At meaningful task boundaries, decide before auto-compaction, without waiting for a reminder or slow summaries.
 If the next task needs little prior context and a short handoff suffices, prefer same-pane `boss_rotate` over summarizing.
 Keep the cache for continuous work; honor requests to stay and leave native compaction as fallback.
@@ -35,3 +35,4 @@ Never replay commands or recreate transferred jobs.
 After acceptance, use the brief or read the note, then `todo get` the target and read its inputs.
 Process user messages before queued events; apply each event once, without new authority.
 Across tabs only, confirm takeover via `call_peer` to `caller`; the old main then follows sb's demotion and rename instructions.
+After pi recovered a session, or its process was quit, check `MonitorList` and `LoopList` and recreate what is missing, except transferred jobs.

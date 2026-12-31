@@ -318,7 +318,7 @@ AGY_RULE_TOKENS = {
     "docker pull", "git check-ignore -v <tracked-file>", "coordinating", "git push --force-with-lease", "go.md",
     "markdown.md", "nohup", "orders-integrator", "presenting.md", "python.md", "rules/", "security", "session-rotation.md",
     "shell.md", "sudo", "system-dialogs.md", "integrating", "ttt skill managing-linear-tasks orders-coordinator", "typescript.md",
-    "ui-design.md", "~/.pi/agent/rules/",
+    "ui-design.md", "~/.pi/agent/rules/", "mac.md", "git fetch", "origin/<branch>", "git diff --cached --stat", "~/Downloads",
 }
 
 
