@@ -59,7 +59,7 @@ CLAUDE_RULES_PACKAGE = {"source": CLAUDE_RULES_SOURCE, "extensions": ["!**", "+e
 PACKAGES = [
     BRIDGE_SOURCE,
     "npm:pi-mcp-adapter@7.0.1",
-    "npm:pi-intercom@0.19.0",
+    "npm:pi-intercom@0.21.0",
     "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
     # Keep Straw Boss, anchorloop and pi-evals compatible with the ledger's todo/v1 checkpoints and todo/delta-v1 changes.
     "npm:pi-todo-ledger@0.29.0",
@@ -70,12 +70,12 @@ PACKAGES = [
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.3.0",
-    "npm:cc-safety-net@2.12.7",
+    "npm:cc-safety-net@2.13.0",
     "npm:pi-codex-image-gen@0.4.0",
     "npm:pi-robot-hand@0.10.0",
     "npm:pi-auto-tab-name@0.2.0",
     # show_doc: documents in the browser, answers back as messages; it replaced pi-herdr-doc-review (same tool name).
-    "npm:pi-better-show@0.14.0",
+    "npm:pi-better-show@0.15.0",
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json. Its TTSR extension watches rules even outside Herdr.
@@ -87,14 +87,14 @@ PACKAGES = [
     "npm:pi-evals@0.15.1",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
     "npm:pi-team-work@0.11.0",
-    "npm:@narumitw/pi-goal@0.59.0",
+    "npm:@narumitw/pi-goal@0.59.1",
     # Named provider OAuth accounts (several Codex logins, like cc switch for Claude); switching is manual, never automatic rotation.
-    "npm:@narumitw/pi-accounts@0.55.0",
+    "npm:@narumitw/pi-accounts@0.55.1",
     # web_search and fetch_content: Exa first, then Brave, Tavily and others whose keys the environment holds; it took over from pi-antigravity's search.
     "npm:pi-web-access@0.49.0",
     # Directory layers: a trusted folder with .pi/layer.json gives its skills, prompts, context, path-scoped rules and MCP servers
     # to every session inside it, also to its submodules and linked worktrees elsewhere; trusted roots live in ~/.pi/agent/pi-layers.json.
-    "npm:pi-layers@0.3.0",
+    "npm:pi-layers@0.4.0",
     CLAUDE_RULES_PACKAGE,
 ]
 # The Herdr plugins in pi-straw-boss, each installed with `herdr plugin install` at its tag: plugin id, repository path, tag,
