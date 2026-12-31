@@ -14,7 +14,7 @@ A package that also ships a skill and compiled helper scripts, such as `pi-robot
 ### 1. Claim the name
 
 `npm view <name>` and `gh repo view wayne930242/<name>` both report not found.
-Names are unscoped: the maintainer's npm account owns no scope.
+Publish unscoped names; there is no `@wayne930242` scope.
 Name choices belong to the user; offer candidates that pass this check.
 
 **Complete when:** the user picked a name that is free on npm and GitHub.

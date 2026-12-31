@@ -465,6 +465,9 @@ else
   if holds_only_managed_links "$rules_dest"; then
     prune_managed_entries "$rules_dest"
     rmdir "$rules_dest"
+  elif [[ "$FORCE" -eq 1 && -d "$rules_dest" && ! -L "$rules_dest" ]]; then
+    # This is the last run that knows which links belong to the dropped overlay.
+    prune_managed_entries "$rules_dest"
   fi
   install_link "$RULES_DIR" "$rules_dest"
 fi

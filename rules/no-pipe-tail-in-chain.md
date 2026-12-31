@@ -2,7 +2,7 @@
 description: "A failing check does not run on into a commit, push or release"
 condition:
   - '^(?![\s\S]*pipefail)[\s\S]*\|\s*(tail|head)\b[^|;&\n]*&&(?:[\s\S]*(?:[\n;(]|&&))?\s*(?:git(?:\s+-C\s+\S+)*\s+(?:commit|push|tag)|(?:npm|bun)\s+publish)\b'
-  - '^(?![\s\S]*\bgit\s+init\b)[\s\S]*?(?:^|[\n;(`]|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*(?:env\s+(?:\w+=\S+\s+)*)?(?:npm|pnpm|yarn|bunx?|npx|uv|node|python3?(?:\.\d+)?|bash|make|cargo|go|dotnet|pytest|vitest|tsc)\b[^\n;]*?\b(?:tests?|vitest|pytest|tsc|build|check|lint|typecheck)\b[^\n;]*;\s*echo\b[^\n;&|]*\$\?[^\n;&|]*(?:;|&&|\n)[\s\S]*?\bgit(?:\s+-C\s+\S+)*\s+(?:push|commit)\b'
+  - '^(?![\s\S]*\bgit\s+init\b)(?![^\n]*<<-?\s*["'']?(\w+)["'']?[^\n]*\n[\s\S]*\n\s*\1\s*$)[\s\S]*?(?:^|[\n;(`]|(?<!\\)[|&]|\b(?:then|do|else)\s)\s*(?:(?:sudo|nohup|xargs|time|timeout\s+\S+)\s+)*(?:env\s+(?:\w+=\S+\s+)*)?(?:npm|pnpm|yarn|bunx?|npx|uv|node|python3?(?:\.\d+)?|bash|make|cargo|go|dotnet|pytest|vitest|tsc)\b[^\n;]*?\b(?:tests?|vitest|pytest|tsc|build|check|lint|typecheck)\b[^\n;]*;\s*echo\b[^\n;&|]*\$\?[^\n;&|]*(?:;|&&|\n)(?:[\s\S]*?(?:[;\n]|(?<!\bgrep\s+-\w*q[^;\n&]*)&&))?\s*git(?:\s+-C\s+\S+)*\s+(?:push|commit)(?![-\w])'
 scope: "tool:bash, tool:MonitorCreate"
 repeatMode: after-gap
 repeatGap: 1
@@ -11,12 +11,16 @@ blocks:
   - python3 tests/pi_packages.py 2>&1 | tail -1 && git commit -m "chore(pi): bump pins" && git push
   - uv run pytest -q 2>&1 | tail -4 && npm publish
   - npm test; echo $?; git push origin main
+  - npm test; echo $?; git add file && git commit -m result
 allows:
   - uv run pytest -q 2>&1 | tail -4 && uv run python hooks/validate_all.py .
   - set -o pipefail; uv run pytest -q 2>&1 | tail -4 && git commit -m done
   - uv run pytest -q 2>&1 | tail -4; git status --short
   - git log --oneline | head -5
   - npm test; echo $?
+  - npm test; echo $?; git commit-tree HEAD^{tree}
+  - "cat <<'NOTE'\nnpm test; echo $?; git push\nNOTE"
+  - npm test; echo $?; grep -q PASS report && git commit -m verified
   - git commit -m "add tests"; echo $?; git push
   - git init -q; npm test; echo $?; git commit -m base
   - git status -sb | head -3 && git log --oneline -3

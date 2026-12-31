@@ -99,7 +99,49 @@ uninstall_keeps_a_foreign_rules_link() {
   rm -rf "$temp_dir"
 }
 
+uninstall_after_dropping_overlay_keeps_only_user_rules() (
+  local temp_dir
+  temp_dir="$(mktemp -d)"
+  trap 'rm -rf "$temp_dir"' EXIT
+  local home="$temp_dir/home" overlay="$temp_dir/layer" rules="$temp_dir/home/.pi/agent/rules"
+  mkdir -p "$overlay/pi/rules"
+  printf 'extra\n' > "$overlay/pi/rules/extra.md"
+  run_install "$home" --overlay "$overlay"
+  printf 'mine\n' > "$rules/local.md"
+  ln -s ../absent "$rules/personal.md"
+  run_install "$home" --no-overlay --force
+  run_uninstall "$home"
+  [[ "$(<"$rules/local.md")" == mine && -L "$rules/personal.md" ]] || fail 'lost local rules'
+  [[ ! -L "$rules/shell.md" && ! -L "$rules/extra.md" ]] || fail 'restored managed links'
+)
+
+uninstall_merges_rule_backups_newest_first() (
+  local temp_dir
+  temp_dir="$(mktemp -d)"
+  trap 'rm -rf "$temp_dir"' EXIT
+  local home="$temp_dir/home" rules="$temp_dir/home/.pi/agent/rules"
+  local backups="$home/.local/state/weihung-agent-root/backups"
+  local old="$backups/20260101-010101/.pi/agent/rules" new="$backups/20260102-010101/.pi/agent/rules"
+  mkdir -p "$temp_dir/layer/pi/rules" "$old" "$new"
+  touch "$temp_dir/layer/pi/rules/extra.md"
+  run_install "$home" --overlay "$temp_dir/layer"
+  printf 'current\n' > "$rules/local.md"
+  printf 'older\n' > "$old/first.md"
+  printf 'older\n' > "$old/shared.md"
+  printf 'newer\n' > "$new/shared.md"
+  printf 'newer\n' > "$new/local.md"
+  ln -s "$REPO_ROOT/rules/shell.md" "$new/shell.md"
+  printf 'original\n' > "$old/shell.md"
+  HOME="$home" bash "$UNINSTALL_SCRIPT" --home "$home" --skip-external > "$temp_dir/log"
+  [[ -f "$rules/first.md" && "$(<"$rules/first.md")" == older ]] || fail 'missed older backup'
+  [[ "$(<"$rules/shared.md")" == newer && "$(<"$rules/local.md")" == current ]] || fail 'overwrote newer rule'
+  [[ ! -L "$rules/shell.md" && "$(<"$rules/shell.md")" == original ]] || fail 'managed link hid user backup'
+  grep -Fq "Restored $rules/first.md from $old/first.md" "$temp_dir/log" || fail 'missing restore log'
+)
+
 run_all_tests() {
+  uninstall_after_dropping_overlay_keeps_only_user_rules
+  uninstall_merges_rule_backups_newest_first
   fresh_install_uninstall_removes_managed_files
   uninstall_restores_backed_up_targets
   uninstall_finds_rules_backup_behind_a_newer_backup

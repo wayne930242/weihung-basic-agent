@@ -18,7 +18,7 @@ usage() {
 Usage: bash scripts/uninstall.sh [--home PATH] [--skip-external] [--overlay PATH]
 
 Uninstall flow:
-  - restore each managed link from the latest backup directory when a backup exists
+  - restore each managed link from its latest backup, filling missing rules newest first
   - otherwise remove the repository links in ~/.agents/skills, ~/.pi/agent/rules,
     and the retired ~/.pi/agent/agents link an older install left
   - run scripts/pi-target.py uninstall, which removes this repository's pi
@@ -45,16 +45,19 @@ fail() {
 
 # Install runs write their backups under per-second stamps, so the newest stamp
 # holding this path is the one to restore, not the newest stamp overall.
-backup_for() {
-  local rel_dest="$1"
+backup_dirs() {
   [[ -d "$BACKUP_BASE" ]] || return 0
-  local dir
+  find "$BACKUP_BASE" -mindepth 1 -maxdepth 1 -type d | sort -r
+}
+
+backup_for() {
+  local rel_dest="$1" dir
   while IFS= read -r dir; do
     if [[ -e "$dir/$rel_dest" || -L "$dir/$rel_dest" ]]; then
       printf '%s\n' "$dir/$rel_dest"
       return 0
     fi
-  done < <(find "$BACKUP_BASE" -mindepth 1 -maxdepth 1 -type d | sort -r)
+  done < <(backup_dirs)
 }
 
 restore_or_remove() {
@@ -82,18 +85,62 @@ restore_or_remove() {
   fi
 }
 
+managed_link() {
+  local target
+  [[ -L "$1" ]] || return 1
+  target="$(readlink "$1")"
+  [[ "$target" == "$REPO_ROOT"/* || ( -n "$OVERLAY_ROOT" && "$target" == "$OVERLAY_ROOT"/* ) ]]
+}
+
 prune_managed_links() {
   local target_dir="$1"
   [[ -d "$target_dir" ]] || return 0
 
   while IFS= read -r link; do
-    local link_target
-    link_target="$(readlink "$link" || true)"
-
-    if [[ "$link_target" == "$REPO_ROOT"/* || ( -n "$OVERLAY_ROOT" && "$link_target" == "$OVERLAY_ROOT"/* ) ]]; then
+    if managed_link "$link"; then
       restore_or_remove "$link"
     fi
   done < <(find "$target_dir" -maxdepth 1 -mindepth 1 -type l | sort)
+}
+
+restore_rules() {
+  local dest="$TARGET_HOME/.pi/agent/rules" dir backup entry target
+  if [[ -L "$dest" ]]; then
+    [[ "$(readlink "$dest")" == "$REPO_ROOT/rules" ]] || return 0
+    rm "$dest"
+    log "Removed $dest"
+  elif [[ -d "$dest" && -n "$(find "$dest" -maxdepth 1 -type l -lname "$REPO_ROOT/rules/*")" ]]; then
+    # Restore per file below: a newer whole-folder backup may itself hold managed links.
+    while IFS= read -r -d '' entry; do
+      if managed_link "$entry"; then rm "$entry"; fi
+    done < <(find "$dest" -maxdepth 1 -type l -print0)
+    rmdir "$dest" 2>/dev/null || true
+  else
+    return 0
+  fi
+
+  while IFS= read -r dir; do
+    backup="$dir/.pi/agent/rules"
+    if [[ -L "$backup" || -f "$backup" ]]; then
+      if [[ ! -e "$dest" ]] && ! managed_link "$backup"; then
+        cp -a "$backup" "$dest"
+        log "Restored $dest from $backup"
+        return 0
+      fi
+      continue
+    fi
+    [[ -d "$backup" ]] || continue
+    if [[ ! -d "$dest" ]]; then
+      mkdir -m 700 "$dest"
+    fi
+    while IFS= read -r -d '' entry; do
+      target="$dest/${entry##*/}"
+      if [[ ! -e "$target" && ! -L "$target" ]] && ! managed_link "$entry"; then
+        cp -a "$entry" "$target"
+        log "Restored $target from $entry"
+      fi
+    done < <(find "$backup" -maxdepth 1 -mindepth 1 -print0)
+  done < <(backup_dirs)
 }
 
 while [[ $# -gt 0 ]]; do
@@ -151,21 +198,7 @@ prune_managed_links "$TARGET_HOME/.agents/skills"
 prune_managed_links "$TARGET_HOME/.pi/agent/flows"
 rmdir "$TARGET_HOME/.pi/agent/flows" 2>/dev/null || true
 prune_managed_links "$TARGET_HOME/.pi/agent/agents/"
-rules_dest="$TARGET_HOME/.pi/agent/rules"
-if [[ -L "$rules_dest" && "$(readlink "$rules_dest")" == "$REPO_ROOT/rules" ]]; then
-  restore_or_remove "$rules_dest"
-elif [[ -d "$rules_dest" && ! -L "$rules_dest" && -n "$(find "$rules_dest" -maxdepth 1 -type l -lname "$REPO_ROOT/rules/*")" ]]; then
-  # The folder an overlay with rules made: take our links out, then put back what installs moved away, whole folder or single file.
-  prune_managed_links "$rules_dest"
-  rules_backup="$(backup_for .pi/agent/rules)"
-  if [[ -d "$rules_backup" && ! -L "$rules_backup" ]]; then
-    while IFS= read -r saved; do
-      if [[ ! -e "$rules_dest/${saved##*/}" ]]; then cp -a "$saved" "$rules_dest/"; fi
-    done < <(find "$rules_backup" -maxdepth 1 -mindepth 1)
-  elif rmdir "$rules_dest" 2>/dev/null; then
-    restore_or_remove "$rules_dest"
-  fi
-fi
+restore_rules
 if [[ -L "$TARGET_HOME/.pi/agent/agents" && "$(readlink "$TARGET_HOME/.pi/agent/agents")" == "$REPO_ROOT/agents" ]]; then
   restore_or_remove "$TARGET_HOME/.pi/agent/agents"
 fi

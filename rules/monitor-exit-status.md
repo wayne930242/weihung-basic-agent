@@ -6,7 +6,7 @@ condition:
 scope: "tool:MonitorCreate"
 interruptMode: never
 repeatMode: after-gap
-repeatGap: 5
+repeatGap: 20
 blocks:
   - npm run build; echo done
   - npm test 2>&1 | tail -20
