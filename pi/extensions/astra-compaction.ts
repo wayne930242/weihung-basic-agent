@@ -3,7 +3,7 @@ import { background } from "../compaction/background.ts";
 import idleCompaction from "./idle-compaction.ts";
 import { keepWarm } from "./keep-warm.ts";
 import { isMillionClaude } from "../compaction/models.ts";
-import { carryIndex, history, measurement, requestKey, rewrite, type Model } from "../compaction/rewrite.ts";
+import { carryIndex, history, measurement, requestKey, rewrite, wholeConversation, type Model } from "../compaction/rewrite.ts";
 
 const telemetry = "astra-compaction";
 const slow = 5 * 60 * 1000;
@@ -96,16 +96,23 @@ export default function astraCompaction(pi: ExtensionAPI): void {
       return { cancel: true };
     }
     carryIndex(event);
-    // Claude never waits for a draft or replaces Pi's fallback generator.
-    if (reason === "threshold" && isMillionClaude(model) && !signal.aborted && current(event, ctx)) {
-      const ready = drafts.take(ctx, model, event);
-      return ready ? { compaction: ready } : undefined;
+    if (isMillionClaude(model)) {
+      if (reason === "threshold" && !signal.aborted && current(event, ctx)) {
+        const ready = drafts.take(ctx, model, event);
+        if (ready) return { compaction: ready };
+      } else {
+        drafts.discard();
+        if (reason !== "threshold") native++;
+      }
+      // Pi reuses this preparation but takes instructions from the original
+      // caller. Leave generation, cancellation and failure handling with Pi.
+      if (preparation.isSplitTurn) Object.assign(preparation, wholeConversation(preparation));
+      return;
     }
     if (reason !== "threshold" || !isAstra(model)) {
       drafts.discard();
-      // Idle ctx.compact() uses the manual lifecycle, including its failure event.
-      if (reason !== "threshold" && (isAstra(model) || isMillionClaude(model))) native++;
       if (isAstra(model)) {
+        native++;
         // Recovery owns its own cut and retry. Yield to it, never cancel it.
         active?.cancel.abort();
         if (active) await active.done;

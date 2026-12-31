@@ -9,6 +9,72 @@ const model = id => ({ id, contextWindow: 1_000_000 });
 const tick = async (t, ms = 100) => { t.mock.timers.tick(ms); await setImmediate(); };
 const settle = session => session.extensionRunner.emit({ type: "agent_settled", aborted: false });
 
+async function splitSession(t, { astra = false, update = false } = {}) {
+  const cuts = [];
+  const host = await offlineSession(t, astra ? "openai-codex" : bridge, ({ preparation: p }) => {
+    cuts.push([p.isSplitTurn, p.messagesToSummarize.length, p.turnPrefixMessages.length]);
+  }, astra ? {} : { model: model(opus), reserve: 600_000, providers: {} });
+  const { session, faux, reply } = host;
+  const sm = session.sessionManager;
+  const start = sm.appendMessage({ role: "user", content: "Check the build", timestamp: Date.now() });
+  if (update) sm.appendCompaction("Earlier decision", start, 1000, { readFiles: [], modifiedFiles: [] });
+  sm.appendCustomMessageEntry("skill", "Build guide", false);
+  sm.appendMessage(reply([{ type: "toolCall", id: "run", name: "bash", arguments: { command: "make" } }]));
+  sm.appendMessage({ role: "toolResult", toolCallId: "run", toolName: "bash", isError: false,
+    content: [{ type: "text", text: "x".repeat(2100) }], timestamp: Date.now() });
+  sm.appendMessage(reply("Build passed"));
+  const cut = sm.appendMessage(reply("kept tail " + "tail".repeat(25_000)));
+  const requests = [];
+  const capture = context => { requests.push(context.messages.at(-1).content[0].text); return reply("checkpoint"); };
+  faux.setResponses([capture, capture]);
+  return { ...host, cuts, cut, requests };
+}
+
+for (const mode of ["draft", "update", "threshold", "overflow", "manual"]) {
+  test(`Claude ${mode}: one summary through the tool result, same live cut and tail`, async t => {
+    const { session, summaries, cuts, cut, requests } = await splitSession(t, { update: mode === "update" });
+    const draft = mode === "draft" || mode === "update";
+    if (draft) {
+      t.mock.method(session, "getContextUsage", () => ({ tokens: 310_000, contextWindow: 1_000_000 }));
+      await settle(session);
+      await tick(t);
+      await tick(t);
+    } else if (mode === "manual") await session.compact("Keep the build number");
+    else await session._runAutoCompaction(mode, false);
+    assert.deepEqual(cuts, [[true, 1, 4]]);
+    assert.equal(requests.length, 1);
+    assert.match(requests[0], /Check the build.*Build guide.*100 more characters truncated.*Build passed/s);
+    assert.doesNotMatch(requests[0], /kept tail/);
+    if (mode === "update") assert.match(requests[0], /<previous-summary>\nEarlier decision.*PRESERVE all/s);
+    if (mode === "manual") assert.match(requests[0], /Additional focus: Keep the build number/);
+    const saved = summaries().at(-1);
+    assert.deepEqual([saved.summary, saved.firstKeptEntryId, !!saved.fromHook], ["checkpoint", cut, draft]);
+    assert.equal(JSON.stringify(session.sessionManager.buildSessionProjection().messages).split("kept tail").length, 2);
+  });
+}
+
+test("Claude draft: explain the serializer's marker alongside Pi's own instructions", async t => {
+  const { session, requests } = await splitSession(t);
+  t.mock.method(session, "getContextUsage", () => ({ tokens: 310_000, contextWindow: 1_000_000 }));
+  await settle(session);
+  await tick(t);
+  const focus = requests[0].split("Additional focus: ").at(1);
+  assert.ok(focus, "native draft needs an additional focus");
+  assert.match(focus, /\[\.\.\. N more characters truncated\].*your copy.*full/i);
+  assert.match(focus, /unread.*read again.*tool itself/is);
+  assert.match(focus, /progress.*latest messages/is);
+});
+
+test("Astra: keep the rewrite instructions and include progress after an injected skill", async t => {
+  const { session, requests, summaries, cut } = await splitSession(t, { astra: true });
+  await session._runAutoCompaction("threshold", false);
+  assert.match(requests[0], /Additional focus: Rewrite a short working checkpoint/);
+  assert.doesNotMatch(requests[0], /N more characters truncated/);
+  assert.match(requests[0], /Check the build.*Build guide.*Build passed/s);
+  assert.equal(requests.length, 1);
+  assert.equal(summaries()[0].firstKeptEntryId, cut);
+});
+
 async function idleSession(t, { id = opus, config, before, working = false } = {}) {
   const attempts = [];
   const host = await offlineSession(t, bridge, event => {

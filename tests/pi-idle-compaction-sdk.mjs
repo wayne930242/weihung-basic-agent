@@ -178,37 +178,34 @@ for (const provider of ["openai-codex", "openai"]) {
   });
 }
 
-test("split history and prefix keep their native order, cut, summed usage and complete paths", async (t) => {
+test("Astra rewrites split history and prefix in order, keeping the cut, usage and complete paths", async (t) => {
   const host = await offlineSession(t, "openai");
   const { session, reply, faux, summaries } = host;
   const cut = span(host, true);
   const prompts = [];
-  faux.setResponses(["first", "second"].map((part) => (context) => {
-    prompts.push(request(context)); return reply(part);
-  }));
+  faux.setResponses([(context) => { prompts.push(request(context)); return reply("combined"); }]);
   await threshold(session);
-  assert.equal(prompts.length, 2);
-  assert.ok(prompts[0].includes("New decision") && !prompts[0].includes("Split request"));
-  assert.ok(prompts[1].includes("Split request") && !prompts[1].includes("New decision"));
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /New decision.*Split request.*Additional focus: Rewrite a short/s);
   const [saved] = summaries();
-  assert.equal(saved.summary, "first\n\n---\n\n**Turn Context (split turn):**\n\nsecond");
+  assert.equal(saved.summary, "combined");
   assert.equal(saved.firstKeptEntryId, cut);
-  assert.equal(saved.usage.output, 4);
+  assert.equal(saved.usage.output, 2);
   assert.deepEqual(saved.details.modifiedFiles, ["changed.ts", "prefix.ts"]);
 });
 
-for (const mode of ["history", "prefix", "length", "empty", "abort", "stale"]) {
+for (const mode of ["error", "length", "empty", "abort", "stale"]) {
   test(`split ${mode} failure: no partial checkpoint, fallback or identical retry`, async (t) => {
     const host = await offlineSession(t, "openai-codex");
     const { session, reply, faux, summaries, branch } = host;
     span(host, true);
     const leaf = session.sessionManager.getLeafId();
     let signal;
-    faux.setResponses([mode === "history" ? failed(reply) : reply("first"), (_, opts) => {
+    faux.setResponses([(_, opts) => {
       signal = opts.signal;
       if (mode === "abort") session.abortCompaction();
       if (mode === "stale") session.sessionManager.branch(branch()[0].id);
-      if (mode === "prefix") return failed(reply);
+      if (mode === "error") return failed(reply);
       return reply(mode === "empty" ? " " : "partial", { stopReason: mode === "length" ? "length" : "stop" });
     }]);
     await threshold(session);
@@ -216,7 +213,7 @@ for (const mode of ["history", "prefix", "length", "empty", "abort", "stale"]) {
     if (mode === "abort") assert.equal(signal.aborted, true);
     if (mode === "stale") session.sessionManager.branch(leaf);
     if (mode !== "stale") await threshold(session);
-    assert.equal(faux.state.callCount, mode === "history" ? 1 : 2);
+    assert.equal(faux.state.callCount, 1);
     const metrics = branch().filter((entry) => entry.type === "custom" && entry.customType === "astra-compaction");
     if (mode !== "stale") {
       assert.ok(metrics.length > 0);
@@ -496,7 +493,8 @@ for (const mode of ["initial", "update", "override"]) {
       assert.match(prompt, /<previous-summary>\nearlier decision\n<\/previous-summary>/);
       assert.match(prompt, /PRESERVE all existing information/);
     } else assert.match(prompt, /Create a structured context checkpoint summary/);
-    assert.deepEqual({ custom: prompt.includes("Additional focus:"), thinking }, { custom: false, thinking: "medium" });
+    assert.match(prompt, /Additional focus: .*N more characters truncated/);
+    assert.equal(thinking, "medium");
     await threshold(session);
     assert.equal(summaries().at(-1).fromHook, true);
     if (mode === "update") assert.match(summaries().at(-1).summary, /<read-files>\nprior.ts\n<\/read-files>/);

@@ -278,14 +278,23 @@ To disable refreshes, set `keepWarm` to `false` in [pi/compaction.json](../pi/co
 | Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 tokens | 90 seconds |
 | Claude Opus and Sonnet 5.5 and 5.6, 1M | Above 300,000 when idle, at 360,000 during a run | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 6 minutes |
 
-Claude sessions use pi’s standard summary or update prompt and the session’s thinking level.
+The Claude models in the table summarize all messages before the cut in one request, even when the cut falls inside a turn.
+Pi keeps the same recent messages and uses its standard summary or update prompt.
+A background draft uses the session’s thinking level and asks for progress through the last message in the request.
+Pi shortens tool results to 2,000 characters for the summarizer alone.
+The draft instructions say to report a cut only when the tool reported one, and not to recommend another read just because pi shortened the copy.
+
 While the draft is in progress, the session can answer new messages.
 Pi applies a valid draft when the session is idle with no messages pending or when the running session crosses 400,000 tokens, whichever comes first.
 If a draft started by the idle check fails or times out, a later turn at or above 360,000 tokens can still start one working draft.
 Pi does not retry at each idle check or start a foreground summary below the native threshold.
 Above 400,000 tokens, pi runs ordinary compaction if no usable draft is ready.
+Ordinary Claude compaction, including `/compact` and overflow recovery, still uses one request but omits the extra draft instructions.
+Pi honors any instructions you give with `/compact`.
 
-Astra sessions request a short rewrite with thinking off.
+Astra sessions request a short background rewrite with thinking off.
+When pi splits the messages before the cut into history and part of a turn, Astra rewrites both together.
+If only part of a turn needs summarizing, Astra keeps the previous summary and adds the new part.
 At the native threshold, Astra writes the short summary itself if no usable draft is ready.
 Pi keeps the original tail and all later messages when it applies a draft.
 The user’s `/compact` and overflow recovery discard the draft and use pi’s own summaries.
