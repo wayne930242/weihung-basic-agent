@@ -214,10 +214,10 @@ Straw Boss sets `defer` for the matching session until it can deliver any waitin
 
 The thresholds in [pi/compaction.json](../pi/compaction.json) are local policy. Two rules there set the defaults from a model’s context window:
 
-- Idle: 60% of the window, at most 300,000 tokens (`idleDefault`).
+- Idle: 60% of the window, at most 300,000 tokens (`idleDefault`). A window below 100,000 (`minWindow`) gets no idle compaction: there the system prompt and the messages pi keeps can reach 60% by themselves.
 - Native: 90% of the window, at most 400,000 tokens (`nativeDefault`).
 
-A row under `models` gives its `contextWindow`, plus only what differs from the rules: `idleTokens` (`null` turns idle compaction off), `nativeTokens` (a number, or `"codex"`), and `idleDraft`.
+A row under `models` gives its `contextWindow`, which must match the window pi reports, plus only what differs from the rules: `idleTokens` (`null` turns idle compaction off), `nativeTokens` (a number, or `"codex"`), and `idleDraft`.
 The installer applies the rules to the row’s `contextWindow`; the idle check applies the idle rule to the context window pi reports.
 During a run, pi checks its native threshold before the next model request.
 `"codex"` follows the [Codex rule][codex-compaction]: 90% of the full context window, or the row’s `autoCompactTokenLimit` if lower.
@@ -239,7 +239,7 @@ Astra uses only pi’s native threshold for automatic compaction. This avoids st
 At a change of task, a main can [rotate in the same pane](../rules/session-rotation.md) instead of carrying the previous conversation into unrelated work.
 
 The installer sets each listed model’s `reserveTokens` to the row’s context window minus the native threshold and leaves `keepRecentTokens` unchanged.
-A model without a row follows the idle rule, using the context window pi reports when the check runs; without a valid window it is not compacted when idle.
+A model without a row follows the idle rule, using the context window pi reports when the check runs; without a valid window of at least 100,000 it is not compacted when idle.
 Its native threshold cannot follow the window, because pi reads `reserveTokens` from settings only: it stays at the window minus your `reserveTokens`, or minus pi’s 16,384.
 Add a row to apply the native rule to it.
 After changing the policy, rerun the installer and reload pi.

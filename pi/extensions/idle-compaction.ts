@@ -22,8 +22,9 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
   const hinted = new Set<string>();
 
   const idleDefault = (window: number | undefined): number | null => {
-    if (typeof window !== "number" || !Number.isSafeInteger(window) || window <= 0) return null;
-    const { percent, maxTokens } = policy.idleDefault;
+    const { percent, maxTokens, minWindow } = policy.idleDefault;
+    // In a small window the system prompt and pi's kept tail alone reach the threshold: compacting fails or repeats.
+    if (typeof window !== "number" || !Number.isSafeInteger(window) || window < minWindow) return null;
     return Math.min(Math.floor(window * percent / 100), maxTokens);
   };
 

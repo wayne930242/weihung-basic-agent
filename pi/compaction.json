@@ -1,5 +1,5 @@
 {
-  "idleDefault": { "percent": 60, "maxTokens": 300000 },
+  "idleDefault": { "percent": 60, "maxTokens": 300000, "minWindow": 100000 },
   "nativeDefault": { "percent": 90, "maxTokens": 400000 },
   "keepWarm": true,
   "models": {

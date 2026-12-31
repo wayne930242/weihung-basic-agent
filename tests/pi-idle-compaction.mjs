@@ -53,7 +53,7 @@ for (const [model, threshold] of [
   [bridge("claude-fable-5-2"), 300_000],
   [sol, 300_000],
   [{ provider: "openai", id: "gpt-6.2-sol", contextWindow: 272_000 }, 163_200],
-  [unlisted(100_001), 60_000],
+  [unlisted(100_000), 60_000],
   [unlisted(200_000), 120_000],
   [unlisted(272_000), 163_200],
   [unlisted(500_000), 300_000],
@@ -72,9 +72,9 @@ for (const [model, threshold] of [
   });
 }
 
-test("a model without a row and without a valid window is never compacted when idle", (t) => {
+test("a model without a row and with a tiny or invalid window is never compacted when idle", (t) => {
   const { ctx, calls, emit, tick } = session(t, undefined, 900_000);
-  for (const model of [undefined, ...[undefined, null, 0, -1, NaN, Infinity, 1000.5, "200000"].map(unlisted)]) {
+  for (const model of [undefined, ...[undefined, null, 0, -1, NaN, Infinity, 100_000.5, "200000", 1, 1000, 65_536, 99_999].map(unlisted)]) {
     ctx.model = model;
     emit("agent_settled");
     tick();
@@ -83,7 +83,7 @@ test("a model without a row and without a valid window is never compacted when i
 });
 
 test("an idle session does not compact again until a turn follows the compaction", (t) => {
-  const { calls, emit, tick, compacted } = session(t, unlisted(32_000), 25_000);
+  const { calls, emit, tick, compacted } = session(t, unlisted(100_000), 70_000);
   emit("agent_settled");
   tick();
   assert.equal(calls.length, 1);

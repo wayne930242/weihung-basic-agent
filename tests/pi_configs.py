@@ -193,7 +193,7 @@ class CompactionTests(unittest.TestCase):
         "claude-bridge/claude-fable-5-2": {"reserveTokens": 600_000},
         "openai/gpt-6.2-sol": {"reserveTokens": 27_200},
     }
-    rules = {"idleDefault": {"percent": 60, "maxTokens": 300_000}, "nativeDefault": {"percent": 90, "maxTokens": 400_000}}
+    rules = {"idleDefault": {"percent": 60, "maxTokens": 300_000, "minWindow": 100_000}, "nativeDefault": {"percent": 90, "maxTokens": 400_000}}
 
     def setUp(self) -> None:
         home = tempfile.TemporaryDirectory()
@@ -213,7 +213,7 @@ class CompactionTests(unittest.TestCase):
             policy = {**self.rules, "models": {self.astra: {"contextWindow": window}}}
             self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": reserve}})
         policy = {**self.rules, "nativeDefault": {"percent": 50, "maxTokens": 900_000},
-                  "idleDefault": {"percent": 40, "maxTokens": 300_000}, "models": {self.astra: {"contextWindow": 200_000}}}
+                  "idleDefault": {"percent": 40, "maxTokens": 300_000, "minWindow": 100_000}, "models": {self.astra: {"contextWindow": 200_000}}}
         self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": 100_000}})
 
     def test_a_missing_idle_threshold_follows_the_rule_and_null_disables_it(self) -> None:
@@ -224,6 +224,19 @@ class CompactionTests(unittest.TestCase):
             configs.compaction_overrides(policy)
         rule["idleTokens"] = None
         self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": 122_000}})
+
+    def test_a_window_below_the_minimum_gets_no_idle_threshold_from_the_rule(self) -> None:
+        # 60% of the window would exceed this native threshold, so the row is valid only without an idle rule.
+        for window, valid in ((99_999, True), (100_000, False)):
+            policy = {**self.rules, "models": {self.astra: {"contextWindow": window, "nativeTokens": 50_000}}}
+            if valid:
+                self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": window - 50_000}})
+            else:
+                with self.assertRaises(ValueError):
+                    configs.compaction_overrides(policy)
+        with self.assertRaises(ValueError):
+            configs.compaction_overrides({**self.rules, "idleDefault": {"percent": 60, "maxTokens": 300_000},
+                                          "models": {self.astra: {"contextWindow": 200_000}}})
 
     def test_invalid_policy_fails_before_writing_settings(self) -> None:
         rule = {"contextWindow": 272_000, "idleTokens": 200_000, "nativeTokens": "codex"}
