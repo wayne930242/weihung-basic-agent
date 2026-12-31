@@ -53,7 +53,7 @@ def pi_settings_write(ctx: Context, args: list[str]) -> list[packages.Package]:
 
 class MonitorSwitchTests(unittest.TestCase):
     upstream = "npm:pi-loop-monitor@0.2.8"
-    replacement = "npm:pi-todo-monitor@0.3.0"
+    replacement = "npm:pi-todo-monitor@0.5.0"
     user_package = {"source": "npm:pi-loop-monitor-extra@1.0.0", "extensions": ["mine.ts"]}
 
     def setUp(self) -> None:
@@ -93,7 +93,7 @@ class MonitorSwitchTests(unittest.TestCase):
             self.assertEqual(self.monitors(), [self.replacement])
             self.assertEqual(anchorloop_entries(installed), [ANCHORLOOP_ENTRY])
             self.assertEqual([p for p in installed if packages.package_id(p, self.agent) == "npm:pi-todo-ledger"],
-                             ["npm:pi-todo-ledger@0.27.0"])
+                             ["npm:pi-todo-ledger@0.28.1"])
         run_script("uninstall.sh", self.home, "--skip-external")
         self.assertEqual(json.loads(self.settings.read_text())["packages"], [original])
 
