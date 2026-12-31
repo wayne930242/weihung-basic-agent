@@ -190,6 +190,8 @@ Straw Boss sets `defer` for the matching session until it can deliver any waitin
 - [astra-compaction.ts](../pi/extensions/astra-compaction.ts) registers the [idle check](../pi/extensions/idle-compaction.ts) and shares one [background draft](#background-summaries) between idle and native compaction.
   It checks the active model’s [idle threshold](#automatic-compaction) when a session starts, a run settles, or the model changes.
   The idle check acts only when the session is idle, no messages are queued, and the token count exceeds the idle threshold.
+  After a compaction it waits for the next turn before it compacts again.
+  The same extension shows the [overflow notice](#overflow-notice).
 - [last-reply.ts](pi/extensions/last-reply.ts): shows `last reply MM/DD HH:MM` (local time) in the footer when a run settles, so an idle session tells how long ago the agent last answered; a resumed session takes it from the last assistant message.
 - [child-tools.ts](../pi/extensions/child-tools.ts) keeps goal controls available while a goal is active.
   With `tool_search`, a session can request `source_check` or `codex_list_image_artifacts` by name.
@@ -210,9 +212,15 @@ Straw Boss sets `defer` for the matching session until it can deliver any waitin
 
 ### Automatic compaction
 
-The idle thresholds in [pi/compaction.json](../pi/compaction.json) are local policy.
+The thresholds in [pi/compaction.json](../pi/compaction.json) are local policy. Two rules there set the defaults from a model’s context window:
+
+- Idle: 60% of the window, at most 300,000 tokens (`idleDefault`).
+- Native: 90% of the window, at most 400,000 tokens (`nativeDefault`).
+
+A row under `models` gives its `contextWindow`, plus only what differs from the rules: `idleTokens` (`null` turns idle compaction off), `nativeTokens` (a number, or `"codex"`), and `idleDraft`.
+The installer applies the rules to the row’s `contextWindow`; the idle check applies the idle rule to the context window pi reports.
 During a run, pi checks its native threshold before the next model request.
-For Astra and Sol, the installer follows the [Codex rule][codex-compaction]: 90% of the full context window, or the model’s `autoCompactTokenLimit` if lower.
+`"codex"` follows the [Codex rule][codex-compaction]: 90% of the full context window, or the row’s `autoCompactTokenLimit` if lower.
 
 | Provider/model | Context window | Idle threshold | Native threshold |
 |---|---:|---:|---:|
@@ -220,18 +228,39 @@ For Astra and Sol, the installer follows the [Codex rule][codex-compaction]: 90%
 | `claude-bridge/claude-opus-5-5` | 1,000,000 | 300,000 | 400,000 |
 | `claude-bridge/claude-sonnet-5-6` | 1,000,000 | 300,000 | 400,000 |
 | `claude-bridge/claude-sonnet-5-5` | 1,000,000 | 300,000 | 400,000 |
+| `claude-bridge/claude-haiku-5-5` | 1,000,000 | 300,000 | 400,000 |
+| `claude-bridge/claude-fable-5-2` | 1,000,000 | 300,000 | 400,000 |
 | `openai-codex/gpt-6.3-astra` | 272,000 | Off | 244,800 |
 | `openai/gpt-6.3-astra` | 272,000 | Off | 244,800 |
 | `openai-codex/gpt-6.2-sol` | 500,000 | 300,000 | 450,000 |
+| `openai/gpt-6.2-sol` | 272,000 | 163,200 | 244,800 |
 
 Astra uses only pi’s native threshold for automatic compaction. This avoids starting a second summary when a child result arrives during idle compaction.
 At a change of task, a main can [rotate in the same pane](../rules/session-rotation.md) instead of carrying the previous conversation into unrelated work.
 
-The installer sets each listed model’s `reserveTokens` to the context window minus the native threshold and leaves `keepRecentTokens` unchanged.
-Other models keep the 300,000-token idle threshold and their existing pi settings, including `openai/gpt-6.2-sol`, whose window is 272,000.
+The installer sets each listed model’s `reserveTokens` to the row’s context window minus the native threshold and leaves `keepRecentTokens` unchanged.
+A model without a row follows the idle rule, using the context window pi reports when the check runs; without a valid window it is not compacted when idle.
+Its native threshold cannot follow the window, because pi reads `reserveTokens` from settings only: it stays at the window minus your `reserveTokens`, or minus pi’s 16,384.
+Add a row to apply the native rule to it.
 After changing the policy, rerun the installer and reload pi.
 
+| Window of a model without a row | Idle threshold | Native threshold with pi’s default reserve |
+|---:|---:|---:|
+| 200,000 | 120,000 | 183,616 |
+| 272,000 | 163,200 | 255,616 |
+| 500,000 | 300,000 | 483,616 |
+| 1,000,000 | 300,000 | 983,616 |
+
 [codex-compaction]: https://github.com/openai/codex/blob/main/codex-rs/protocol/src/openai_models.rs
+
+#### Overflow notice
+
+When two compactions in a row on one model are overflow recoveries, the session shows one warning: the model’s real context window may be smaller than the configured one.
+It names the model and the configured window.
+To correct it, set the model’s `contextWindow` in `~/.pi/agent/models.json`, under `providers.<provider>.modelOverrides` for a built-in or extension model, or in its `models` entry for a model you added.
+For a model with a row above, correct the row too and rerun the installer, so that the reserve matches the new window.
+Another successful compaction or a model change restarts the count.
+The notice appears once per model in a session, only where the session has a UI, and adds nothing to the conversation.
 
 #### Keeping the Claude prompt cache warm
 
@@ -247,7 +276,7 @@ To disable refreshes, set `keepWarm` to `false` in [pi/compaction.json](../pi/co
 | Session | Start | Default summary models, in order | Requested output limit per call | Timeout per model |
 |---|---:|---|---|---:|
 | Astra | 200,000 | Latest available `claude-bridge` Haiku, then latest `openai-codex` Luna | 4,096 tokens | 90 seconds |
-| The 1M Claude models above | Above 300,000 when idle, at 360,000 during a run | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 6 minutes |
+| Claude Opus and Sonnet 5.5 and 5.6, 1M | Above 300,000 when idle, at 360,000 during a run | `claude-bridge/claude-opus-5-6` only | Model maximum, no additional cap | 6 minutes |
 
 Claude sessions use pi’s standard summary or update prompt and the session’s thinking level.
 While the draft is in progress, the session can answer new messages.
@@ -269,7 +298,7 @@ In `~/.pi/agent/astra-compaction.json`, `models` replaces the default list **for
 The session still determines the prompt, thinking level, output limit and timeout.
 Use exact provider/model IDs in order and run `/reload` after editing.
 A missing file selects the defaults; `{"enabled": false}`, `{"models": []}` or an invalid file disables background calls.
-With drafts disabled, the listed Claude models run ordinary idle compaction above 300,000 tokens.
+With drafts disabled, those Claude models run ordinary idle compaction above 300,000 tokens.
 
 ```json
 {

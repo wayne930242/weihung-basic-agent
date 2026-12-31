@@ -18,6 +18,31 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
   let pending: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let staleUsage = false;
+  let overflows = { model: "", count: 0 };
+  const hinted = new Set<string>();
+
+  const idleDefault = (window: number | undefined): number | null => {
+    if (typeof window !== "number" || !Number.isSafeInteger(window) || window <= 0) return null;
+    const { percent, maxTokens } = policy.idleDefault;
+    return Math.min(Math.floor(window * percent / 100), maxTokens);
+  };
+
+  // Two overflows in a row, with nothing else compacting in between, point at a configured window above the real one.
+  const countOverflow = (reason: string, ctx: ExtensionContext): void => {
+    const model = ctx.model;
+    if (reason !== "overflow" || !model) {
+      overflows = { model: "", count: 0 };
+      return;
+    }
+    const key = `${model.provider}/${model.id}`;
+    overflows = { model: key, count: overflows.model === key ? overflows.count + 1 : 1 };
+    if (overflows.count < 2 || hinted.has(key) || !ctx.hasUI) return;
+    hinted.add(key);
+    const row = models.has(key) ? " Its row in weihung-basic-agent's pi/compaction.json needs the same correction." : "";
+    ctx.ui.notify(`Context overflowed twice in a row on ${key}: its real context window may be smaller than the configured `
+      + `${model.contextWindow?.toLocaleString("en-US")} tokens. Correct the model's contextWindow in ~/.pi/agent/models.json `
+      + `(providers.${model.provider}.modelOverrides["${model.id}"], or its entry under models).${row}`, "warning");
+  };
 
   const clear = () => {
     clearTimeout(pending);
@@ -32,15 +57,15 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
 
   const check = (ctx: ExtensionContext): void => {
     pending = undefined;
-    if (closed || request || !ctx.isIdle() || ctx.hasPendingMessages()) return;
+    // Until a turn follows a compaction, compacting again would only summarize the same history.
+    if (closed || request || staleUsage || !ctx.isIdle() || ctx.hasPendingMessages()) return;
     const model = ctx.model;
     const rule = model && models.get(`${model.provider}/${model.id}`);
-    const threshold = rule ? rule.idleTokens : policy.defaultIdleTokens;
+    const threshold = rule && "idleTokens" in rule ? rule.idleTokens : idleDefault(model?.contextWindow);
     if (threshold === null) return;
     const tokens = ctx.getContextUsage()?.tokens;
     if (tokens == null || !Number.isFinite(tokens) || tokens <= threshold) return;
     if (drafts && model && rule && "idleDraft" in rule && rule.idleDraft) {
-      if (staleUsage) return;
       const action = drafts.idle(ctx, model, tokens, () => {
         if (!pending) check(ctx); // A newly settled run already scheduled its own check.
       });
@@ -67,13 +92,19 @@ export default function idleCompaction(pi: ExtensionAPI, drafts?: Pick<ReturnTyp
 
   pi.on("session_start", (_event, ctx) => schedule(ctx));
   pi.on("agent_settled", (_event, ctx) => schedule(ctx));
-  pi.on("model_select", (_event, ctx) => schedule(ctx));
+  pi.on("model_select", (_event, ctx) => {
+    overflows = { model: "", count: 0 };
+    schedule(ctx);
+  });
   pi.on("session_shutdown", () => { closed = true; clear(); });
 
   // A child response still streaming when Pi writes our checkpoint reports
   // usage for the old prefix. Only the next turn sees the shorter history.
   const applying = () => request !== "native" && request?.applying === true;
-  pi.on("session_compact", () => { staleUsage = true; });
+  pi.on("session_compact", (event, ctx) => {
+    staleUsage = true;
+    countOverflow(event.reason, ctx);
+  });
   pi.on("turn_start", () => { staleUsage = false; });
 
   function claim(event: SessionBeforeCompactEvent) {

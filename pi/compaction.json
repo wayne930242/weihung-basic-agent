@@ -1,13 +1,17 @@
 {
-  "defaultIdleTokens": 300000,
+  "idleDefault": { "percent": 60, "maxTokens": 300000 },
+  "nativeDefault": { "percent": 90, "maxTokens": 400000 },
   "keepWarm": true,
   "models": {
-    "claude-bridge/claude-opus-5-6": { "contextWindow": 1000000, "idleTokens": 300000, "idleDraft": true, "nativeTokens": 400000 },
-    "claude-bridge/claude-opus-5-5": { "contextWindow": 1000000, "idleTokens": 300000, "idleDraft": true, "nativeTokens": 400000 },
-    "claude-bridge/claude-sonnet-5-6": { "contextWindow": 1000000, "idleTokens": 300000, "idleDraft": true, "nativeTokens": 400000 },
-    "claude-bridge/claude-sonnet-5-5": { "contextWindow": 1000000, "idleTokens": 300000, "idleDraft": true, "nativeTokens": 400000 },
+    "claude-bridge/claude-opus-5-6": { "contextWindow": 1000000, "idleDraft": true },
+    "claude-bridge/claude-opus-5-5": { "contextWindow": 1000000, "idleDraft": true },
+    "claude-bridge/claude-sonnet-5-6": { "contextWindow": 1000000, "idleDraft": true },
+    "claude-bridge/claude-sonnet-5-5": { "contextWindow": 1000000, "idleDraft": true },
+    "claude-bridge/claude-haiku-5-5": { "contextWindow": 1000000 },
+    "claude-bridge/claude-fable-5-2": { "contextWindow": 1000000 },
     "openai-codex/gpt-6.3-astra": { "contextWindow": 272000, "idleTokens": null, "nativeTokens": "codex" },
     "openai/gpt-6.3-astra": { "contextWindow": 272000, "idleTokens": null, "nativeTokens": "codex" },
-    "openai-codex/gpt-6.2-sol": { "contextWindow": 500000, "idleTokens": 300000, "nativeTokens": "codex" }
+    "openai-codex/gpt-6.2-sol": { "contextWindow": 500000, "nativeTokens": "codex" },
+    "openai/gpt-6.2-sol": { "contextWindow": 272000 }
   }
 }

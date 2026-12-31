@@ -693,23 +693,38 @@ def compaction_overrides(policy: dict) -> dict[str, dict[str, int]]:
 
     if not isinstance(policy, dict) or not isinstance(policy.get("models"), dict) or not policy["models"]:
         raise ValueError("pi/compaction.json: expected a nonempty models object")
-    tokens(policy.get("defaultIdleTokens"), "defaultIdleTokens")
+
+    def default_rule(name: str) -> tuple[int, int]:
+        rule = policy.get(name)
+        if not isinstance(rule, dict):
+            raise ValueError(f"pi/compaction.json: {name} must give percent and maxTokens")
+        percent = tokens(rule.get("percent"), f"{name}.percent")
+        if percent >= 100:
+            raise ValueError(f"pi/compaction.json: {name}.percent must be below 100")
+        return percent, tokens(rule.get("maxTokens"), f"{name}.maxTokens")
+
+    def by_rule(window: int, rule: tuple[int, int]) -> int:
+        percent, cap = rule
+        return min(window * percent // 100, cap)
+
+    idle_default, native_default = default_rule("idleDefault"), default_rule("nativeDefault")
     overrides = {}
     for key, rule in policy["models"].items():
         if not re.fullmatch(r"[\w.-]+(?:/[^/,\s*?\[\]]+)+", key) or not isinstance(rule, dict):
             raise ValueError(f"pi/compaction.json: expected an exact provider/model and settings object for {key}")
         window = tokens(rule.get("contextWindow"), f"{key}.contextWindow")
-        if rule.get("nativeTokens") == "codex":
+        if "nativeTokens" not in rule:
+            native = by_rule(window, native_default)
+        elif rule["nativeTokens"] == "codex":
             # Codex ModelInfo::auto_compact_token_limit uses the full window, not the usable input budget.
             limit = tokens(rule.get("autoCompactTokenLimit", window), f"{key}.autoCompactTokenLimit")
             native = min(window * 9 // 10, limit)
         else:
-            native = tokens(rule.get("nativeTokens"), f"{key}.nativeTokens")
+            native = tokens(rule["nativeTokens"], f"{key}.nativeTokens")
         if not 0 < native < window:
             raise ValueError(f"pi/compaction.json: {key} requires 0 < native threshold < contextWindow")
-        if "idleTokens" not in rule:
-            raise ValueError(f"pi/compaction.json: {key} requires idleTokens (null disables idle compaction)")
-        idle = rule["idleTokens"]
+        # null disables idle compaction; a row without the key follows the rule, as the extension does.
+        idle = rule.get("idleTokens", by_rule(window, idle_default))
         if idle is not None and tokens(idle, f"{key}.idleTokens") >= native:
             raise ValueError(f"pi/compaction.json: {key} requires idleTokens < native threshold")
         overrides[key] = {"reserveTokens": window - native}

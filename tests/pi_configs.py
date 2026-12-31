@@ -189,7 +189,11 @@ class CompactionTests(unittest.TestCase):
         astra: {"reserveTokens": 27_200},
         "openai/gpt-6.3-astra": {"reserveTokens": 27_200},
         "openai-codex/gpt-6.2-sol": {"reserveTokens": 50_000},
+        "claude-bridge/claude-haiku-5-5": {"reserveTokens": 600_000},
+        "claude-bridge/claude-fable-5-2": {"reserveTokens": 600_000},
+        "openai/gpt-6.2-sol": {"reserveTokens": 27_200},
     }
+    rules = {"idleDefault": {"percent": 60, "maxTokens": 300_000}, "nativeDefault": {"percent": 90, "maxTokens": 400_000}}
 
     def setUp(self) -> None:
         home = tempfile.TemporaryDirectory()
@@ -201,28 +205,40 @@ class CompactionTests(unittest.TestCase):
     def test_codex_uses_the_lower_of_90_percent_and_the_explicit_limit(self) -> None:
         rule = {"contextWindow": 272_001, "idleTokens": 200_000, "nativeTokens": "codex"}
         for limit, reserve in ((230_000, 42_001), (250_000, 27_201)):
-            policy = {"defaultIdleTokens": 300_000, "models": {self.astra: {**rule, "autoCompactTokenLimit": limit}}}
+            policy = {**self.rules, "models": {self.astra: {**rule, "autoCompactTokenLimit": limit}}}
             self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": reserve}})
 
-    def test_only_explicit_null_disables_the_idle_threshold(self) -> None:
-        rule: dict[str, object] = {"contextWindow": 272_000, "nativeTokens": "codex"}
-        policy = {"defaultIdleTokens": 300_000, "models": {self.astra: rule}}
+    def test_a_row_with_only_a_window_takes_both_thresholds_from_the_rules(self) -> None:
+        for window, reserve in ((200_000, 20_000), (272_001, 27_201), (1_000_000, 600_000)):
+            policy = {**self.rules, "models": {self.astra: {"contextWindow": window}}}
+            self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": reserve}})
+        policy = {**self.rules, "nativeDefault": {"percent": 50, "maxTokens": 900_000},
+                  "idleDefault": {"percent": 40, "maxTokens": 300_000}, "models": {self.astra: {"contextWindow": 200_000}}}
+        self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": 100_000}})
+
+    def test_a_missing_idle_threshold_follows_the_rule_and_null_disables_it(self) -> None:
+        # The rule's 163,200 must stay below an explicit native threshold; null has nothing to compare.
+        rule: dict[str, object] = {"contextWindow": 272_000, "nativeTokens": 150_000}
+        policy = {**self.rules, "models": {self.astra: rule}}
         with self.assertRaises(ValueError):
             configs.compaction_overrides(policy)
         rule["idleTokens"] = None
-        self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": 27_200}})
-        rule["nativeTokens"] = 272_000
-        with self.assertRaises(ValueError):
-            configs.compaction_overrides(policy)
+        self.assertEqual(configs.compaction_overrides(policy), {self.astra: {"reserveTokens": 122_000}})
 
     def test_invalid_policy_fails_before_writing_settings(self) -> None:
         rule = {"contextWindow": 272_000, "idleTokens": 200_000, "nativeTokens": "codex"}
         for key, change in (("astra", {}), ("openai/*", {}), (self.astra, {"idleTokens": False}),
                             (self.astra, {"idleTokens": 244_800}), (self.astra, {"nativeTokens": 272_000}),
-                            (self.astra, {"contextWindow": 2 ** 53}), (self.astra, {"idleTokens": 0}),
-                            (self.astra, {"autoCompactTokenLimit": 199_999}), (self.astra, {"idleTokens": 100.5})):
+                            (self.astra, {"nativeTokens": None}), (self.astra, {"contextWindow": 2 ** 53}),
+                            (self.astra, {"idleTokens": 0}), (self.astra, {"autoCompactTokenLimit": 199_999}),
+                            (self.astra, {"idleTokens": 100.5})):
             with self.subTest(key=key, change=change), self.assertRaises(ValueError):
-                configs.compaction_overrides({"defaultIdleTokens": 300_000, "models": {key: {**rule, **change}}})
+                configs.compaction_overrides({**self.rules, "models": {key: {**rule, **change}}})
+        for name in self.rules:
+            for bad in (None, {}, {"percent": 0, "maxTokens": 1}, {"percent": 100, "maxTokens": 1},
+                        {"percent": 60, "maxTokens": 0}):
+                with self.subTest(name=name, bad=bad), self.assertRaises(ValueError):
+                    configs.compaction_overrides({**self.rules, name: bad, "models": {self.astra: rule}})
 
     def test_exact_reserves_only_and_clean_uninstall(self) -> None:
         configs.apply_compaction(self.ctx)
