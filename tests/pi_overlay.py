@@ -178,6 +178,71 @@ class OverlayTests(unittest.TestCase):
             self.assertEqual([path.name for path in links.iterdir()], ["mine.md"])
             self.assertEqual((links / "mine.md").read_text(), "mine\n")
 
+    def test_overlay_rules_link_beside_the_basic_ones(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            home = base / "home"
+            overlay = make_overlay(base)
+            rules = home / ".pi/agent/rules"
+            env = {"WEIHUNG_OVERLAY": ""}
+            layered = ("--skip-external", "--overlay", str(overlay))
+            # Without rules of its own the overlay leaves the one link to this checkout.
+            run_script("install.sh", home, *layered, env=env)
+            self.assertEqual(rules.readlink(), ROOT / "rules")
+            own = overlay / "pi/rules/extra.md"
+            own.parent.mkdir()
+            own.write_text("# Extra\n")
+            self.assertIn("No conflicts", run_script("install.sh", home, *layered, "--check", env=env).stdout)
+            run_script("install.sh", home, *layered, env=env)
+            self.assertFalse(rules.is_symlink())
+            expected = {path.name: path for path in (ROOT / "rules").glob("*.md")} | {own.name: own}
+            self.assertEqual({path.name: path.readlink() for path in rules.iterdir()}, expected)
+            # The user's own file stays beside them, and a name present in both checkouts changes nothing.
+            (rules / "mine.md").write_text("mine\n")
+            duplicate = own.with_name("shell.md")
+            duplicate.touch()
+            result = run_script("install.sh", home, *layered, env=env, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("duplicate rule", result.stderr)
+            self.assertIn(str(duplicate), result.stderr)
+            duplicate.unlink()
+            run_script("install.sh", home, *layered, env=env)
+            own.rename(own.with_name("renamed.md"))
+            run_script("install.sh", home, *layered, env=env)
+            self.assertFalse((rules / "extra.md").is_symlink())
+            self.assertTrue((rules / "renamed.md").exists())
+            # Back to the one link: only a file of the user's stands in the way.
+            result = run_script("install.sh", home, "--skip-external", "--no-overlay", env=env, check=False)
+            self.assertIn(str(rules), result.stderr)
+            self.assertTrue((rules / "renamed.md").exists(), "a refused install changes nothing")
+            (rules / "mine.md").unlink()
+            run_script("install.sh", home, "--skip-external", "--no-overlay", env=env)
+            self.assertEqual(rules.readlink(), ROOT / "rules")
+
+    def test_uninstall_gives_back_the_rules_an_overlay_install_replaced(self):
+        for overlay_rules_first in (True, False):
+            with self.subTest(overlay_rules_first=overlay_rules_first), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory).resolve()
+                home = base / "home"
+                overlay = make_overlay(base)
+                own = overlay / "pi/rules/extra.md"
+                own.parent.mkdir()
+                rules = home / ".pi/agent/rules"
+                rules.mkdir(parents=True)
+                mine = {"own.md": "mine\n", "shell.md": "my shell\n"}
+                for name, text in mine.items():
+                    (rules / name).write_text(text)
+                env = {"WEIHUNG_OVERLAY": ""}
+                layered = ("--skip-external", "--force", "--overlay", str(overlay))
+                if not overlay_rules_first:
+                    run_script("install.sh", home, *layered, env=env)
+                    self.assertTrue(rules.is_symlink())
+                own.write_text("# Extra\n")
+                run_script("install.sh", home, *layered, env=env)
+                self.assertEqual((rules / "shell.md").readlink(), ROOT / "rules/shell.md")
+                run_script("uninstall.sh", home, "--skip-external", env=env)
+                self.assertEqual({path.name: path.read_text() for path in rules.iterdir()}, mine)
+
     def test_overlay_skills_and_instructions_install_and_uninstall(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

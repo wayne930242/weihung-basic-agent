@@ -151,8 +151,20 @@ prune_managed_links "$TARGET_HOME/.agents/skills"
 prune_managed_links "$TARGET_HOME/.pi/agent/flows"
 rmdir "$TARGET_HOME/.pi/agent/flows" 2>/dev/null || true
 prune_managed_links "$TARGET_HOME/.pi/agent/agents/"
-if [[ -L "$TARGET_HOME/.pi/agent/rules" && "$(readlink "$TARGET_HOME/.pi/agent/rules")" == "$REPO_ROOT/rules" ]]; then
-  restore_or_remove "$TARGET_HOME/.pi/agent/rules"
+rules_dest="$TARGET_HOME/.pi/agent/rules"
+if [[ -L "$rules_dest" && "$(readlink "$rules_dest")" == "$REPO_ROOT/rules" ]]; then
+  restore_or_remove "$rules_dest"
+elif [[ -d "$rules_dest" && ! -L "$rules_dest" && -n "$(find "$rules_dest" -maxdepth 1 -type l -lname "$REPO_ROOT/rules/*")" ]]; then
+  # The folder an overlay with rules made: take our links out, then put back what installs moved away, whole folder or single file.
+  prune_managed_links "$rules_dest"
+  rules_backup="$(backup_for .pi/agent/rules)"
+  if [[ -d "$rules_backup" && ! -L "$rules_backup" ]]; then
+    while IFS= read -r saved; do
+      if [[ ! -e "$rules_dest/${saved##*/}" ]]; then cp -a "$saved" "$rules_dest/"; fi
+    done < <(find "$rules_backup" -maxdepth 1 -mindepth 1)
+  elif rmdir "$rules_dest" 2>/dev/null; then
+    restore_or_remove "$rules_dest"
+  fi
 fi
 if [[ -L "$TARGET_HOME/.pi/agent/agents" && "$(readlink "$TARGET_HOME/.pi/agent/agents")" == "$REPO_ROOT/agents" ]]; then
   restore_or_remove "$TARGET_HOME/.pi/agent/agents"

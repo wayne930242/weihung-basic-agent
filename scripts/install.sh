@@ -35,7 +35,7 @@ Installs this repository's pi setup:
   - ~/.pi/agent/flows/*.yaml   links to pi/flows/ from this checkout and its overlay
   - ~/.pi/agent/agents/*.md    links to pi/agents/ (subagent roles) from this checkout and its overlay
   - ~/.agents/skills/*/        links to skills/ (and the overlay's skills/)
-  - ~/.pi/agent/rules          link to rules/
+  - ~/.pi/agent/rules          link to rules/, or a folder with a link per rule when the overlay has pi/rules/
   - removes the retired ~/.pi/agent/agents link to agents/ (pi-straw-boss ships the roles)
   - ~/.local/bin/codebase-memory-mcp when missing
   - --profile unattended (saved; a bare run keeps it, --profile default restores) leaves out the desktop-only packages,
@@ -179,6 +179,20 @@ is_managed_target() {
   # The recorded overlay counts too, so --no-overlay and a changed overlay still prune the links the old one made.
   [[ -n "$OVERLAY_ROOT" && "$target" == "$OVERLAY_ROOT"/* ]] && return 0
   [[ -n "$SAVED_OVERLAY" && "$target" == "$SAVED_OVERLAY"/* ]]
+}
+
+# Whether a folder is one install made: it holds links into this checkout or its overlay and nothing else.
+holds_only_managed_links() {
+  local dir="$1"
+  local entry
+  local found=1
+
+  [[ -d "$dir" && ! -L "$dir" ]] || return 1
+  while IFS= read -r entry; do
+    if [[ ! -L "$entry" ]] || ! is_managed_target "$(readlink "$entry")"; then return 1; fi
+    found=0
+  done < <(find "$dir" -maxdepth 1 -mindepth 1)
+  return "$found"
 }
 
 prune_managed_entries() {
@@ -385,6 +399,20 @@ for role_root in "${role_roots[@]}"; do
     role_sources+=("$source")
   done
 done
+rule_names=()
+rule_sources=()
+# An overlay with rules of its own turns the one link to rules/ into a folder that links each file of both.
+if [[ -n "$OVERLAY_ROOT" ]] && compgen -G "$OVERLAY_ROOT/pi/rules/*.md" >/dev/null; then
+  for source in "$RULES_DIR"/*.md "$OVERLAY_ROOT"/pi/rules/*.md; do
+    name="${source##*/}"
+    if is_in_list "$name" ${rule_names[@]+"${rule_names[@]}"}; then
+      fail "duplicate rule: $RULES_DIR/$name and $source"
+    fi
+    rule_names+=("$name")
+    rule_sources+=("$source")
+  done
+fi
+rules_dest="$TARGET_HOME/.pi/agent/rules"
 flow_dest="$TARGET_HOME/.pi/agent/flows"
 role_dest="$TARGET_HOME/.pi/agent/agents"
 
@@ -401,7 +429,11 @@ for index in "${!root_skills[@]}"; do
   # A folder there is a stale copy, which retire_skill_copies backs up without asking.
   if [[ -L "$dest" ]]; then note_taken "${skill_sources[$index]}" "$dest"; fi
 done
-note_taken "$RULES_DIR" "$TARGET_HOME/.pi/agent/rules"
+if [[ "${#rule_sources[@]}" -gt 0 && -d "$rules_dest" && ! -L "$rules_dest" ]]; then
+  for source in "${rule_sources[@]}"; do note_taken "$source" "$rules_dest/${source##*/}"; done
+elif ! holds_only_managed_links "$rules_dest"; then
+  note_taken "$RULES_DIR" "$rules_dest"
+fi
 "$PYTHON" "$REPO_ROOT/scripts/pi-target.py" install-preflight "${check_args[@]}" ${PREFLIGHT_ARGS[@]+"${PREFLIGHT_ARGS[@]}"}
 if [[ "$CHECK" -eq 1 ]]; then
   log "No conflicts: an install would replace no hand edit."
@@ -420,7 +452,22 @@ retire_skill_copies "$TARGET_HOME/.agents/skills" "${root_skills[@]}"
 for index in "${!root_skills[@]}"; do
   install_link "${skill_sources[$index]}" "$TARGET_HOME/.agents/skills/${root_skills[$index]}"
 done
-install_link "$RULES_DIR" "$TARGET_HOME/.pi/agent/rules"
+if [[ "${#rule_sources[@]}" -gt 0 ]]; then
+  if [[ -L "$rules_dest" ]] && is_managed_target "$(readlink "$rules_dest")"; then
+    rm "$rules_dest"
+  elif [[ -L "$rules_dest" || ( -e "$rules_dest" && ! -d "$rules_dest" ) ]]; then
+    [[ "$FORCE" -eq 1 ]] || fail "$rules_dest already exists. Re-run with --force to back it up and replace it."
+    backup_target "$rules_dest"
+  fi
+  prune_managed_entries "$rules_dest" "${rule_names[@]}"
+  for source in "${rule_sources[@]}"; do install_link "$source" "$rules_dest/${source##*/}"; done
+else
+  if holds_only_managed_links "$rules_dest"; then
+    prune_managed_entries "$rules_dest"
+    rmdir "$rules_dest"
+  fi
+  install_link "$RULES_DIR" "$rules_dest"
+fi
 # agents/ held global role overrides that bridged pi-herdr-roles to pi-straw-boss's role pack; it is gone, so its link goes.
 # A link to an agents/ of this checkout or its overlay, or a dangling one a moved checkout left, is ours; anything else is the user's.
 retired_agents="$(readlink "$TARGET_HOME/.pi/agent/agents" 2>/dev/null || true)"

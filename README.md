@@ -74,6 +74,7 @@ The installer does not pull this repository.
    ├── skills/
    │   └── my-skill/SKILL.md      # linked into ~/.agents/skills/my-skill
    ├── pi/AGENTS.append.md        # appended to ~/.pi/agent/AGENTS.md
+   ├── pi/rules/my-rule.md       # linked into ~/.pi/agent/rules/ beside the basic rules
    └── overlay.json               # optional pi package plugins
    ```
 
@@ -104,8 +105,8 @@ The installer does not pull this repository.
 ### What an overlay cannot change
 
 An overlay adds; it does not replace.
-A skill name that exists in both repositories stops the install.
-Rules (`rules/`), extensions (`pi/extensions/`), and the base text of `pi/AGENTS.md.in` come only from this repository.
+A skill, rule, flow or role name that exists in both repositories stops the install.
+The basic rules (`rules/`), extensions (`pi/extensions/`), and the base text of `pi/AGENTS.md.in` come only from this repository.
 To change those, fork it and point your overlay's installer at the fork.
 Model routing comes from the install profile unless you pass `--models-file PATH`.
 
