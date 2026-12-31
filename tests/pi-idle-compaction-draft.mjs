@@ -9,7 +9,7 @@ const model = id => ({ id, contextWindow: 1_000_000 });
 const tick = async (t, ms = 100) => { t.mock.timers.tick(ms); await setImmediate(); };
 const settle = session => session.extensionRunner.emit({ type: "agent_settled", aborted: false });
 
-async function splitSession(t, { astra = false, update = false } = {}) {
+async function splitSession(t, { astra = false, update = false, prefixOnly = false } = {}) {
   const cuts = [];
   const host = await offlineSession(t, astra ? "openai-codex" : bridge, ({ preparation: p }) => {
     cuts.push([p.isSplitTurn, p.messagesToSummarize.length, p.turnPrefixMessages.length]);
@@ -17,8 +17,10 @@ async function splitSession(t, { astra = false, update = false } = {}) {
   const { session, faux, reply } = host;
   const sm = session.sessionManager;
   const start = sm.appendMessage({ role: "user", content: "Check the build", timestamp: Date.now() });
-  if (update) sm.appendCompaction("Earlier decision", start, 1000, { readFiles: [], modifiedFiles: [] });
-  sm.appendCustomMessageEntry("skill", "Build guide", false);
+  const earlier = kept => sm.appendCompaction("Earlier decision", kept, 1000, { readFiles: [], modifiedFiles: [] });
+  if (update) earlier(start);
+  const skill = sm.appendCustomMessageEntry("skill", "Build guide", false);
+  if (prefixOnly) earlier(skill);
   sm.appendMessage(reply([{ type: "toolCall", id: "run", name: "bash", arguments: { command: "make" } }]));
   sm.appendMessage({ role: "toolResult", toolCallId: "run", toolName: "bash", isError: false,
     content: [{ type: "text", text: "x".repeat(2100) }], timestamp: Date.now() });
@@ -53,6 +55,24 @@ for (const mode of ["draft", "update", "threshold", "overflow", "manual"]) {
   });
 }
 
+for (const mode of ["draft", "threshold"]) {
+  test(`Claude ${mode}: only part of a turn before the cut updates the earlier summary once`, async t => {
+    const { session, summaries, cuts, cut, requests } = await splitSession(t, { prefixOnly: true });
+    if (mode === "draft") {
+      t.mock.method(session, "getContextUsage", () => ({ tokens: 310_000, contextWindow: 1_000_000 }));
+      await settle(session);
+      await tick(t);
+      await tick(t);
+    } else await session._runAutoCompaction(mode, false);
+    assert.deepEqual(cuts, [[true, 0, 4]]);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].split("Earlier decision").length, 2);
+    assert.match(requests[0], /Build guide.*Build passed/s);
+    const saved = summaries().at(-1);
+    assert.deepEqual([saved.summary, saved.firstKeptEntryId], ["checkpoint", cut]);
+  });
+}
+
 test("Claude draft: explain the serializer's marker alongside Pi's own instructions", async t => {
   const { session, requests } = await splitSession(t);
   t.mock.method(session, "getContextUsage", () => ({ tokens: 310_000, contextWindow: 1_000_000 }));
@@ -61,7 +81,7 @@ test("Claude draft: explain the serializer's marker alongside Pi's own instructi
   const focus = requests[0].split("Additional focus: ").at(1);
   assert.ok(focus, "native draft needs an additional focus");
   assert.match(focus, /\[\.\.\. N more characters truncated\].*your copy.*full/i);
-  assert.match(focus, /unread.*read again.*tool itself/is);
+  assert.match(focus, /unread.*reading it again.*tool itself.*do not claim that a whole file/is);
   assert.match(focus, /progress.*latest messages/is);
 });
 
