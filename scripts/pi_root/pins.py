@@ -70,7 +70,7 @@ PACKAGES = [
     "npm:pi-jev-picks@0.2.0",
     # prose_watch: an AI-tone check (Jev) on the prose files a writing task arms.
     "npm:pi-prose-watch@0.3.0",
-    "npm:cc-safety-net@2.13.0",
+    "npm:cc-safety-net@2.15.0",
     "npm:pi-codex-image-gen@0.4.0",
     "npm:pi-robot-hand@0.10.0",
     "npm:pi-auto-tab-name@0.2.0",
@@ -79,7 +79,7 @@ PACKAGES = [
     # Straw Boss coordination in Herdr: opt-in main agents per tab, an on-demand tower per workspace, scoped broadcast,
     # and the subagent host (`subagent`, `subagent_cancel`, `subagent_resume`, `subagents_list`), which reads its model
     # routing from ~/.pi/agent/herdr-agents/config.json. Its TTSR extension watches rules even outside Herdr.
-    "npm:pi-straw-boss@0.210.2",
+    "npm:pi-straw-boss@0.211.0",
     MEMORY_SOURCE,
     MONITOR_PACKAGE,
     # /evals and evals_query: records how skills, tools and packages are used (derived features only, never transcript text),
@@ -106,7 +106,7 @@ HERDR_PLUGINS = (
     ("wayne930242.straw-boss-reaper", "wayne930242/pi-straw-boss/herdr-reaper", "v0.88.0", "reaper_plugin_preinstalled"),
 )
 # The Playwriter CLI drives the user's own Chrome through its extension; playwriter-relay.ts starts its relay.
-PLAYWRITER = "playwriter@0.17.0"
+PLAYWRITER = "playwriter@0.18.0"
 # The agent-desktop CLI controls desktop apps through the accessibility tree (AX, UIA, AT-SPI). Ref actions are headless
 # by default: no pointer move, no focus change. skills/agent-desktop points agents at the guides the binary carries.
 AGENT_DESKTOP = "agent-desktop@1.4.1"
