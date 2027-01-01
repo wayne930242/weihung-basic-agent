@@ -1,6 +1,6 @@
 """Every pinned package source; `scripts/pi-pins.py` rewrites the versions in this file, so it imports nothing."""
 
-BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@3e8e8baed735734a8f99e221e86eb74a28e06356"
+BRIDGE_SOURCE = "git:github.com/wayne930242/pi-claude-bridge@dc9fb776297c48556f82a2ffc75e64d62caec24e"
 # @pify/memory 0.14.1 without the daily logs at session start, and with a list of the sections a capped file leaves out;
 # reading, forgetting and restoring load on demand.
 MEMORY_SOURCE = "git:github.com/wayne930242/memory@a4bc983c2accf982255df16c80e01f98b5ce72a8"
@@ -141,4 +141,4 @@ UNATTENDED_DROPS = (
 # agent-desktop needs a desktop session, which the box's agents never drive.
 UNATTENDED_DROPPED_SKILLS = ("agent-desktop", "going-to-sleep", "recording-with-obs", "statechart")
 # anchorloop, the workflow skills and extensions; PI_ANCHORLOOP_ROOT swaps in a checkout for testing.
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.27.3"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.27.4"
