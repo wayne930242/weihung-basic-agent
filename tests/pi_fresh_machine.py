@@ -11,7 +11,7 @@ from pathlib import Path
 from support.statechart import make_pin
 
 ROOT = Path(__file__).resolve().parent.parent
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.27.4"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.28.0"
 LEDGER_PACKAGE = "npm:pi-todo-ledger@0.29.0"
 MONITOR_PACKAGE = "npm:pi-todo-monitor@0.5.2"
 PINS = (ROOT / "scripts/pi_root/pins.py").read_text()

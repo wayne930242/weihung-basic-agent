@@ -86,7 +86,7 @@ PACKAGES = [
     # checks anchorloop process adherence, reports the impact of pin, routing and rule changes, and warns once at a main session start when a check clearly dropped after one.
     "npm:pi-evals@0.15.1",
     # team_work: start, hand off, pick up and close tracker tickets through ttt; a handoff posts only after the user confirms it.
-    "npm:pi-team-work@0.11.0",
+    "npm:pi-team-work@0.11.1",
     "npm:@narumitw/pi-goal@0.59.1",
     # Named provider OAuth accounts (several Codex logins, like cc switch for Claude); switching is manual, never automatic rotation.
     "npm:@narumitw/pi-accounts@0.55.1",
@@ -141,4 +141,4 @@ UNATTENDED_DROPS = (
 # agent-desktop needs a desktop session, which the box's agents never drive.
 UNATTENDED_DROPPED_SKILLS = ("agent-desktop", "going-to-sleep", "recording-with-obs", "statechart")
 # anchorloop, the workflow skills and extensions; PI_ANCHORLOOP_ROOT swaps in a checkout for testing.
-ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.27.4"
+ANCHORLOOP_PACKAGE = "npm:pi-anchorloop@3.28.0"
